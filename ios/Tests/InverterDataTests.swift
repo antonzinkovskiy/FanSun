@@ -29,6 +29,18 @@ final class InverterDataTests: XCTestCase {
         XCTAssertEqual(r.gridOn, false)
     }
 
+    func testNoGridWhenStatusSaysAbnormalEvenWithVoltage() throws {
+        // Residual voltage on the input, but AC input status (bits 4-5) = 0.
+        let r = InverterData.reading(from: try InverterData.parseRegisters(frame([4502: 1200, 4553: 2])))
+        XCTAssertEqual(r.gridOn, false)
+        XCTAssertEqual(r.acInputStatus, 0)
+    }
+
+    func testGridOnWhenStatusOk() throws {
+        let r = InverterData.reading(from: try InverterData.parseRegisters(frame([4502: 2300, 4553: 3 << 4])))
+        XCTAssertEqual(r.gridOn, true)
+    }
+
     func testLargeValuesUseHighByte() throws {
         let r = InverterData.reading(from: try InverterData.parseRegisters(frame([4513: 3456])))
         XCTAssertEqual(r.loadW, 3456)

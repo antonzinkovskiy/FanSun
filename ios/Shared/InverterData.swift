@@ -52,13 +52,17 @@ enum InverterData {
     static func reading(from regs: [Int: Int]) -> Reading {
         let acVoltage = regs[regACInputVoltage].map { Double($0) / 10.0 }
         let statusBits = regs[regStatusBits]
-        // AC input status is bits 4-5: 0 = abnormal (no grid), 1..3 = grid present.
+        // AC input status is bits 4-5: 0 = abnormal / no grid, 1 = feedback,
+        // 2 = grid supplying, 3 = grid OK. The status wins over the voltage,
+        // because some inverters report a residual input voltage without grid.
         let acBits = statusBits.map { ($0 >> 4) & 3 }
         let gridOn: Bool?
-        if let v = acVoltage {
+        if acBits == 0 {
+            gridOn = false
+        } else if let v = acVoltage {
             gridOn = v >= 90.0
-        } else if let b = acBits {
-            gridOn = b != 0
+        } else if acBits != nil {
+            gridOn = true
         } else {
             gridOn = nil
         }
@@ -70,7 +74,8 @@ enum InverterData {
             loadW: regs[regOutputActivePower],
             pvW: regs[regPVPower].map { $0 + (regs[regPV2Power] ?? 0) },
             workState: regs[regWorkState],
-            statusBits: statusBits
+            statusBits: statusBits,
+            acInputStatus: acBits
         )
     }
 
@@ -108,4 +113,16 @@ struct Reading: Equatable {
     var pvW: Int?
     var workState: Int?
     var statusBits: Int?
+    /// Bits 4-5 of register 4553, see `reading(from:)`.
+    var acInputStatus: Int? = nil
+
+    static func acInputStatusName(_ v: Int?) -> String {
+        switch v {
+        case 0?: return "0 (немає / аварія)"
+        case 1?: return "1 (приймає енергію)"
+        case 2?: return "2 (живить)"
+        case 3?: return "3 (OK)"
+        default: return "?"
+        }
+    }
 }

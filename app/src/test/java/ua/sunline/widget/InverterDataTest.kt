@@ -45,6 +45,20 @@ class InverterDataTest {
     }
 
     @Test
+    fun noGridWhenStatusSaysAbnormalEvenWithVoltage() {
+        // Residual voltage on the input, but AC input status (bits 4-5) = 0.
+        val r = InverterData.toReading(InverterData.parseRegisters(frame(mapOf(4502 to 1200, 4553 to 2))))
+        assertEquals(false, r.gridOn)
+        assertEquals(0, r.acInputStatus)
+    }
+
+    @Test
+    fun gridOnWhenStatusOk() {
+        val r = InverterData.toReading(InverterData.parseRegisters(frame(mapOf(4502 to 2300, 4553 to (3 shl 4)))))
+        assertEquals(true, r.gridOn)
+    }
+
+    @Test
     fun largeValuesUseHighByte() {
         val r = InverterData.toReading(InverterData.parseRegisters(frame(mapOf(4513 to 3456))))
         assertEquals(3456, r.loadW)

@@ -72,7 +72,7 @@ enum Repository {
         var debug = "Пристрій: \(device.name) (\(device.id))\n"
         debug += "Статус: \(device.online ? "онлайн" : "офлайн")\n"
         if let t = device.lastDataTime { debug += "Час даних: \(t)\n" }
-        debug += "Мережа: \(v(r.acVoltage))\n"
+        debug += "Мережа: \(v(r.acVoltage)), статус входу \(Reading.acInputStatusName(r.acInputStatus))\n"
         debug += "АКБ: \(n(r.batteryPercent))% / \(v(r.batteryVoltage))\n"
         debug += "Навантаження: \(n(r.loadW)) W\n"
         debug += "Сонце: \(n(r.pvW)) W\n"

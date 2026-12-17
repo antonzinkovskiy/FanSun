@@ -45,11 +45,14 @@ object InverterData {
     fun toReading(regs: Map<Int, Int>): Reading {
         val acVoltage = regs[REG_AC_INPUT_VOLTAGE]?.let { it / 10.0 }
         val statusBits = regs[REG_STATUS_BITS]
-        // AC input status is bits 4-5: 0 = abnormal (no grid), 1..3 = grid present.
+        // AC input status is bits 4-5: 0 = abnormal / no grid, 1 = feedback,
+        // 2 = grid supplying, 3 = grid OK. The status wins over the voltage,
+        // because some inverters report a residual input voltage without grid.
         val acBits = statusBits?.let { (it shr 4) and 3 }
         val gridOn: Boolean? = when {
+            acBits == 0 -> false
             acVoltage != null -> acVoltage >= 90.0
-            acBits != null -> acBits != 0
+            acBits != null -> true
             else -> null
         }
         return Reading(
@@ -61,6 +64,7 @@ object InverterData {
             pvW = regs[REG_PV_POWER]?.let { it + (regs[REG_PV2_POWER] ?: 0) },
             workState = regs[REG_WORK_STATE],
             statusBits = statusBits,
+            acInputStatus = acBits,
         )
     }
 
@@ -98,4 +102,14 @@ data class Reading(
     val pvW: Int?,
     val workState: Int?,
     val statusBits: Int?,
+    /** Bits 4-5 of register 4553, see [toReading]. */
+    val acInputStatus: Int? = null,
 )
+
+fun acInputStatusName(v: Int?): String = when (v) {
+    0 -> "0 (немає / аварія)"
+    1 -> "1 (приймає енергію)"
+    2 -> "2 (живить)"
+    3 -> "3 (OK)"
+    else -> "?"
+}

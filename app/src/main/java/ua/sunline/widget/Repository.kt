@@ -51,7 +51,7 @@ object Repository {
             append("Пристрій: ${device.name} (${device.id})\n")
             append("Статус: ${if (device.online) "онлайн" else "офлайн"}\n")
             device.lastDataTime?.let { append("Час даних: $it\n") }
-            append("Мережа: ${reading.acVoltage?.let { "%.1f V".format(it) } ?: "?"}\n")
+            append("Мережа: ${reading.acVoltage?.let { "%.1f V".format(it) } ?: "?"}, статус входу ${acInputStatusName(reading.acInputStatus)}\n")
             append("АКБ: ${reading.batteryPercent ?: "?"}% / ${reading.batteryVoltage?.let { "%.1f V".format(it) } ?: "?"}\n")
             append("Навантаження: ${reading.loadW ?: "?"} W\n")
             append("Сонце: ${reading.pvW ?: "?"} W\n")
