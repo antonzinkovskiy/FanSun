@@ -77,6 +77,7 @@ open class SunlineWidget : AppWidgetProvider() {
         private val KINDS = listOf(
             SunlineWidget::class.java to R.layout.widget_sunline,
             SunlineWidget2x2::class.java to R.layout.widget_sunline_2x2,
+            SunlineWidget4x2::class.java to R.layout.widget_sunline_4x2,
         )
 
         private fun allWidgets(context: Context): List<Pair<Int, IntArray>> {
@@ -124,6 +125,13 @@ open class SunlineWidget : AppWidgetProvider() {
             // 3. Load W
             v.setTextViewText(R.id.load_value, s?.loadW?.let { "$it W" } ?: "—")
 
+            // Extra views that exist only in the 4×2 layout (RemoteViews skips
+            // actions for ids a layout does not have).
+            v.setProgressBar(R.id.battery_bar, 100, (bat ?: 0).coerceIn(0, 100), false)
+            v.setTextViewText(R.id.battery_sub, s?.batteryVoltage?.let { "АКБ · %.1f V".format(it) } ?: "АКБ")
+            v.setTextViewText(R.id.grid_sub, s?.gridVoltage?.let { "%.0f V".format(it) } ?: "")
+            v.setTextViewText(R.id.pv_value, s?.pvW?.let { formatPower(it) } ?: "—")
+
             // 4. Runtime
             v.setTextViewText(R.id.runtime_value, InverterData.formatHours(s?.runtimeHours))
 
@@ -158,6 +166,9 @@ open class SunlineWidget : AppWidgetProvider() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        private fun formatPower(w: Int): String =
+            if (w >= 1000) "%.1f kW".format(w / 1000.0) else "$w W"
+
         private fun time(ms: Long): String =
             if (ms == 0L) "—" else SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
     }
@@ -165,6 +176,9 @@ open class SunlineWidget : AppWidgetProvider() {
 
 /** 2×2 widget: same data and behaviour as [SunlineWidget], square layout. */
 class SunlineWidget2x2 : SunlineWidget()
+
+/** 4×2 widget: big battery tile plus grid, load, runtime and solar. */
+class SunlineWidget4x2 : SunlineWidget()
 
 class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {

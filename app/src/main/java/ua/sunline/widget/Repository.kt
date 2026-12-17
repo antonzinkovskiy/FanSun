@@ -54,6 +54,7 @@ object Repository {
             append("Мережа: ${reading.acVoltage?.let { "%.1f V".format(it) } ?: "?"}\n")
             append("АКБ: ${reading.batteryPercent ?: "?"}% / ${reading.batteryVoltage?.let { "%.1f V".format(it) } ?: "?"}\n")
             append("Навантаження: ${reading.loadW ?: "?"} W\n")
+            append("Сонце: ${reading.pvW ?: "?"} W\n")
             append("Режим (4501): ${reading.workState ?: "?"}, біти (4553): ${reading.statusBits?.let { "0x%04X".format(it) } ?: "?"}")
         }
         return Snapshot(
@@ -66,6 +67,9 @@ object Repository {
             fetchedAt = System.currentTimeMillis(),
             error = null,
             debug = debug,
+            pvW = reading.pvW,
+            gridVoltage = reading.acVoltage,
+            batteryVoltage = reading.batteryVoltage,
         )
     }
 

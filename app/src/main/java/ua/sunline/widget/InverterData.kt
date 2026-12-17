@@ -15,10 +15,12 @@ object InverterData {
 
     const val REG_WORK_STATE = 4501       // 3 = inverter (battery), 4 = line (grid) ...
     const val REG_AC_INPUT_VOLTAGE = 4502 // x0.1 V
+    const val REG_PV_POWER = 4505         // W
     const val REG_BATTERY_VOLTAGE = 4506  // x0.1 V
     const val REG_BATTERY_PERCENT = 4507  // %
     const val REG_OUTPUT_ACTIVE_POWER = 4513 // W
-    const val REG_STATUS_BITS = 4553      // bit fields, see [Snapshot.gridStatusBits]
+    const val REG_STATUS_BITS = 4553      // bit fields, see [toReading]
+    const val REG_PV2_POWER = 4563        // W, only on models with a 2nd PV input
 
     fun parseRegisters(deviceData: String): Map<Int, Int> {
         val bytes = deviceData.trim()
@@ -56,6 +58,7 @@ object InverterData {
             batteryPercent = regs[REG_BATTERY_PERCENT],
             batteryVoltage = regs[REG_BATTERY_VOLTAGE]?.let { it / 10.0 },
             loadW = regs[REG_OUTPUT_ACTIVE_POWER],
+            pvW = regs[REG_PV_POWER]?.let { it + (regs[REG_PV2_POWER] ?: 0) },
             workState = regs[REG_WORK_STATE],
             statusBits = statusBits,
         )
@@ -91,6 +94,8 @@ data class Reading(
     val batteryPercent: Int?,
     val batteryVoltage: Double?,
     val loadW: Int?,
+    /** PV1 + PV2 power, W. */
+    val pvW: Int?,
     val workState: Int?,
     val statusBits: Int?,
 )

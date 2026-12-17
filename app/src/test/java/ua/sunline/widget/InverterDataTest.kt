@@ -51,6 +51,12 @@ class InverterDataTest {
     }
 
     @Test
+    fun pvPowerSumsBothInputs() {
+        val r = InverterData.toReading(InverterData.parseRegisters(frame(mapOf(4505 to 1200, 4563 to 300))))
+        assertEquals(1500, r.pvW)
+    }
+
+    @Test
     fun runtime() {
         // 5 kWh, 60 % -> 10 % reserve = 50 % usable = 2500 Wh / 500 W = 5 h
         assertEquals(5.0, InverterData.runtimeHours(5.0, 60, 10, 500)!!, 0.001)

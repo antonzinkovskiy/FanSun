@@ -58,6 +58,10 @@ data class Snapshot(
     val fetchedAt: Long,
     val error: String?,
     val debug: String,
+    // Extra values used by the 4×2 widget.
+    val pvW: Int? = null,
+    val gridVoltage: Double? = null,
+    val batteryVoltage: Double? = null,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("gridOn", gridOn ?: JSONObject.NULL)
@@ -69,6 +73,9 @@ data class Snapshot(
         put("fetchedAt", fetchedAt)
         put("error", error ?: JSONObject.NULL)
         put("debug", debug)
+        put("pv", pvW ?: JSONObject.NULL)
+        put("gridV", gridVoltage ?: JSONObject.NULL)
+        put("batV", batteryVoltage ?: JSONObject.NULL)
     }
 
     companion object {
@@ -82,6 +89,9 @@ data class Snapshot(
             fetchedAt = o.optLong("fetchedAt"),
             error = if (o.isNull("error")) null else o.getString("error"),
             debug = o.optString("debug"),
+            pvW = if (o.isNull("pv") || !o.has("pv")) null else o.getInt("pv"),
+            gridVoltage = if (o.isNull("gridV") || !o.has("gridV")) null else o.getDouble("gridV"),
+            batteryVoltage = if (o.isNull("batV") || !o.has("batV")) null else o.getDouble("batV"),
         )
     }
 }
