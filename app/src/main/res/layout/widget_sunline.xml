@@ -10,13 +10,11 @@
     android:paddingTop="6dp"
     android:paddingEnd="8dp"
     android:paddingBottom="6dp">
-
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal">
-
         <!-- 1. Grid -->
         <LinearLayout
             android:layout_width="0dp"
@@ -31,14 +29,16 @@
                 android:src="@drawable/ic_grid_unknown" />
             <TextView
                 android:id="@+id/grid_label"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_width="match_parent"
+                android:layout_height="18dp"
+                android:autoSizeMaxTextSize="12sp"
+                android:autoSizeMinTextSize="7sp"
+                android:autoSizeTextType="uniform"
+                android:gravity="center"
                 android:maxLines="1"
                 android:text="\?"
-                android:textColor="#B3FFFFFF"
-                android:textSize="11sp" />
+                android:textColor="#B3FFFFFF" />
         </LinearLayout>
-
         <!-- 2. Battery % -->
         <LinearLayout
             android:layout_width="0dp"
@@ -56,13 +56,16 @@
                 android:textSize="22sp"
                 android:textStyle="bold" />
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_width="match_parent"
+                android:layout_height="18dp"
+                android:autoSizeMaxTextSize="12sp"
+                android:autoSizeMinTextSize="7sp"
+                android:autoSizeTextType="uniform"
+                android:gravity="center"
+                android:maxLines="1"
                 android:text="АКБ"
-                android:textColor="#B3FFFFFF"
-                android:textSize="11sp" />
+                android:textColor="#B3FFFFFF" />
         </LinearLayout>
-
         <!-- 3. Load -->
         <LinearLayout
             android:layout_width="0dp"
@@ -80,13 +83,16 @@
                 android:textSize="18sp"
                 android:textStyle="bold" />
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="навантаж."
-                android:textColor="#B3FFFFFF"
-                android:textSize="11sp" />
+                android:layout_width="match_parent"
+                android:layout_height="18dp"
+                android:autoSizeMaxTextSize="12sp"
+                android:autoSizeMinTextSize="7sp"
+                android:autoSizeTextType="uniform"
+                android:gravity="center"
+                android:maxLines="1"
+                android:text="навантаження"
+                android:textColor="#B3FFFFFF" />
         </LinearLayout>
-
         <!-- 4. Runtime -->
         <LinearLayout
             android:layout_width="0dp"
@@ -104,13 +110,16 @@
                 android:textSize="16sp"
                 android:textStyle="bold" />
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_width="match_parent"
+                android:layout_height="18dp"
+                android:autoSizeMaxTextSize="12sp"
+                android:autoSizeMinTextSize="7sp"
+                android:autoSizeTextType="uniform"
+                android:gravity="center"
+                android:maxLines="1"
                 android:text="вистачить на"
-                android:textColor="#B3FFFFFF"
-                android:textSize="11sp" />
+                android:textColor="#B3FFFFFF" />
         </LinearLayout>
-
         <ImageView
             android:id="@+id/settings_button"
             android:layout_width="28dp"
@@ -119,7 +128,6 @@
             android:padding="5dp"
             android:src="@drawable/ic_settings" />
     </LinearLayout>
-
     <TextView
         android:id="@+id/footer"
         android:layout_width="match_parent"
