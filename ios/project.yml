@@ -1,0 +1,80 @@
+name: SunlineWidget
+options:
+  bundleIdPrefix: ua.sunline
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.4"
+    CURRENT_PROJECT_VERSION: "4"
+    CODE_SIGN_STYLE: Automatic
+    # Set your Apple team here or in Xcode (Signing & Capabilities).
+    DEVELOPMENT_TEAM: ""
+targets:
+  SunlineApp:
+    type: application
+    platform: iOS
+    sources: [App, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ua.sunline.widget
+        PRODUCT_NAME: Sunline
+        TARGETED_DEVICE_FAMILY: "1,2"
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Sunline віджет
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        # The Sunline cloud only speaks plain HTTP (and by IP address).
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+    entitlements:
+      path: App/SunlineApp.entitlements
+      properties:
+        com.apple.security.application-groups: [group.ua.sunline.widget]
+    dependencies:
+      - target: SunlineWidgetExtension
+  SunlineWidgetExtension:
+    type: app-extension
+    platform: iOS
+    sources: [Widget, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ua.sunline.widget.widget
+        PRODUCT_NAME: SunlineWidgetExtension
+        TARGETED_DEVICE_FAMILY: "1,2"
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Sunline
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+    entitlements:
+      path: Widget/SunlineWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.ua.sunline.widget]
+  SunlineTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ua.sunline.widget.tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  SunlineApp:
+    build:
+      targets:
+        SunlineApp: all
+    test:
+      targets: [SunlineTests]
