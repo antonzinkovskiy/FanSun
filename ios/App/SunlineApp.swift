@@ -26,7 +26,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Акаунт Sunline") {
+                Section {
                     TextField("Логін / email / телефон", text: $account)
                         .textContentType(.username)
                         .textInputAutocapitalization(.never)
@@ -38,11 +38,13 @@ struct SettingsView: View {
                         Text("Сервер 2").tag(SunlineAPI.server2)
                     }
                     .pickerStyle(.segmented)
+                } header: {
+                    Text("Акаунт Sunline")
                 } footer: {
                     Text("Сервер 1 — стандартний в оригінальному застосунку. Якщо вхід не вдається, спробуйте Сервер 2.")
                 }
 
-                Section("Батарея") {
+                Section {
                     LabeledContent("Ємність, кВт·год") {
                         TextField("5.12", text: $capacity)
                             .keyboardType(.decimalPad)
@@ -53,6 +55,8 @@ struct SettingsView: View {
                             .keyboardType(.numberPad)
                             .multilineTextAlignment(.trailing)
                     }
+                } header: {
+                    Text("Батарея")
                 } footer: {
                     Text("Ємність: напруга × А·год / 1000, напр. 48 В × 100 А·год = 4.8. Мінімальний заряд — нижче нього інвертор вимикає АКБ.")
                 }
