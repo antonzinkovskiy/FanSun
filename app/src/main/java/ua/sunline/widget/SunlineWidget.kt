@@ -1,0 +1,155 @@
+package ua.sunline.widget
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.view.View
+import android.widget.RemoteViews
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+class SunlineWidget : AppWidgetProvider() {
+
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        render(context)
+        schedulePeriodic(context)
+        refreshNow(context)
+    }
+
+    override fun onEnabled(context: Context) {
+        schedulePeriodic(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(PERIODIC_WORK)
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == ACTION_REFRESH) {
+            render(context, refreshing = true)
+            refreshNow(context)
+        }
+    }
+
+    companion object {
+        const val ACTION_REFRESH = "ua.sunline.widget.REFRESH"
+        private const val PERIODIC_WORK = "sunline-periodic"
+        private const val ONESHOT_WORK = "sunline-now"
+
+        private val netConstraint = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED).build()
+
+        fun schedulePeriodic(context: Context) {
+            // 15 minutes is the shortest interval Android allows for background work.
+            val req = PeriodicWorkRequestBuilder<RefreshWorker>(15, TimeUnit.MINUTES)
+                .setConstraints(netConstraint).build()
+            WorkManager.getInstance(context)
+                .enqueueUniquePeriodicWork(PERIODIC_WORK, ExistingPeriodicWorkPolicy.KEEP, req)
+        }
+
+        fun refreshNow(context: Context) {
+            val req = OneTimeWorkRequestBuilder<RefreshWorker>().setConstraints(netConstraint).build()
+            WorkManager.getInstance(context).enqueueUniqueWork(ONESHOT_WORK, ExistingWorkPolicy.REPLACE, req)
+        }
+
+        fun render(context: Context, refreshing: Boolean = false) {
+            val manager = AppWidgetManager.getInstance(context)
+            val ids = manager.getAppWidgetIds(ComponentName(context, SunlineWidget::class.java))
+            if (ids.isEmpty()) return
+            val views = buildViews(context, Prefs(context), refreshing)
+            manager.updateAppWidget(ids, views)
+        }
+
+        private fun buildViews(context: Context, prefs: Prefs, refreshing: Boolean): RemoteViews {
+            val v = RemoteViews(context.packageName, R.layout.widget_sunline)
+            val s = prefs.snapshot
+
+            // 1. Grid indicator
+            when (s?.gridOn) {
+                true -> v.setImageViewResource(R.id.grid_icon, R.drawable.ic_grid_on)
+                false -> v.setImageViewResource(R.id.grid_icon, R.drawable.ic_grid_off)
+                null -> v.setImageViewResource(R.id.grid_icon, R.drawable.ic_grid_unknown)
+            }
+            v.setTextViewText(
+                R.id.grid_label,
+                when (s?.gridOn) { true -> "є світло"; false -> "нема"; null -> "?" }
+            )
+
+            // 2. Battery %
+            val bat = s?.batteryPercent
+            v.setTextViewText(R.id.battery_value, bat?.let { "$it%" } ?: "—")
+            v.setTextColor(
+                R.id.battery_value,
+                when {
+                    bat == null -> Color.WHITE
+                    bat <= 20 -> Color.parseColor("#FF6B6B")
+                    bat <= 40 -> Color.parseColor("#FFC857")
+                    else -> Color.parseColor("#7CE38B")
+                }
+            )
+
+            // 3. Load W
+            v.setTextViewText(R.id.load_value, s?.loadW?.let { "$it W" } ?: "—")
+
+            // 4. Runtime
+            v.setTextViewText(R.id.runtime_value, InverterData.formatHours(s?.runtimeHours))
+
+            // Footer: time / status / error
+            val footer = when {
+                refreshing -> "оновлення…"
+                !prefs.isConfigured -> "натисніть, щоб налаштувати"
+                s == null -> "немає даних"
+                s.error != null -> "⚠ ${s.error}"
+                !s.online -> "інвертор офлайн · ${time(s.fetchedAt)}"
+                else -> "оновлено ${time(s.fetchedAt)}"
+            }
+            v.setTextViewText(R.id.footer, footer)
+            v.setViewVisibility(R.id.footer, View.VISIBLE)
+
+            // Tap = refresh (or open settings if not configured yet)
+            val tap = if (prefs.isConfigured) {
+                PendingIntent.getBroadcast(
+                    context, 0,
+                    Intent(context, SunlineWidget::class.java).setAction(ACTION_REFRESH),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            } else settingsIntent(context)
+            v.setOnClickPendingIntent(R.id.widget_root, tap)
+            v.setOnClickPendingIntent(R.id.settings_button, settingsIntent(context))
+            return v
+        }
+
+        private fun settingsIntent(context: Context) = PendingIntent.getActivity(
+            context, 1,
+            Intent(context, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        private fun time(ms: Long): String =
+            if (ms == 0L) "—" else SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
+    }
+}
+
+class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+    override fun doWork(): Result {
+        Repository.refresh(applicationContext)
+        SunlineWidget.render(applicationContext)
+        return Result.success()
+    }
+}
