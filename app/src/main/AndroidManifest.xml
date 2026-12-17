@@ -26,7 +26,8 @@
 
         <receiver
             android:name=".SunlineWidget"
-            android:exported="false">
+            android:exported="false"
+            android:label="Sunline 4×1">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="ua.sunline.widget.REFRESH" />
@@ -34,6 +35,17 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/sunline_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".SunlineWidget2x2"
+            android:exported="false"
+            android:label="Sunline 2×2">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/sunline_widget_2x2_info" />
         </receiver>
     </application>
 </manifest>

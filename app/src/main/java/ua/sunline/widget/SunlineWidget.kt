@@ -23,7 +23,8 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-class SunlineWidget : AppWidgetProvider() {
+/** 4×1 widget. [SunlineWidget2x2] shares all logic, only the layout differs. */
+open class SunlineWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         render(context)
@@ -36,7 +37,11 @@ class SunlineWidget : AppWidgetProvider() {
     }
 
     override fun onDisabled(context: Context) {
-        WorkManager.getInstance(context).cancelUniqueWork(PERIODIC_WORK)
+        // Called when the last widget of *this* kind is removed; stop the
+        // background refresh only if no widget of any kind is left.
+        if (allWidgets(context).all { it.second.isEmpty() }) {
+            WorkManager.getInstance(context).cancelUniqueWork(PERIODIC_WORK)
+        }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -68,16 +73,28 @@ class SunlineWidget : AppWidgetProvider() {
             WorkManager.getInstance(context).enqueueUniqueWork(ONESHOT_WORK, ExistingWorkPolicy.REPLACE, req)
         }
 
-        fun render(context: Context, refreshing: Boolean = false) {
+        /** Widget kinds and their layouts; both layouts use the same view ids. */
+        private val KINDS = listOf(
+            SunlineWidget::class.java to R.layout.widget_sunline,
+            SunlineWidget2x2::class.java to R.layout.widget_sunline_2x2,
+        )
+
+        private fun allWidgets(context: Context): List<Pair<Int, IntArray>> {
             val manager = AppWidgetManager.getInstance(context)
-            val ids = manager.getAppWidgetIds(ComponentName(context, SunlineWidget::class.java))
-            if (ids.isEmpty()) return
-            val views = buildViews(context, Prefs(context), refreshing)
-            manager.updateAppWidget(ids, views)
+            return KINDS.map { (cls, layout) -> layout to manager.getAppWidgetIds(ComponentName(context, cls)) }
         }
 
-        private fun buildViews(context: Context, prefs: Prefs, refreshing: Boolean): RemoteViews {
-            val v = RemoteViews(context.packageName, R.layout.widget_sunline)
+        fun render(context: Context, refreshing: Boolean = false) {
+            val manager = AppWidgetManager.getInstance(context)
+            val prefs = Prefs(context)
+            for ((layout, ids) in allWidgets(context)) {
+                if (ids.isEmpty()) continue
+                manager.updateAppWidget(ids, buildViews(context, prefs, refreshing, layout))
+            }
+        }
+
+        private fun buildViews(context: Context, prefs: Prefs, refreshing: Boolean, layout: Int): RemoteViews {
+            val v = RemoteViews(context.packageName, layout)
             val s = prefs.snapshot
 
             // 1. Grid indicator
@@ -145,6 +162,9 @@ class SunlineWidget : AppWidgetProvider() {
             if (ms == 0L) "—" else SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
     }
 }
+
+/** 2×2 widget: same data and behaviour as [SunlineWidget], square layout. */
+class SunlineWidget2x2 : SunlineWidget()
 
 class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
