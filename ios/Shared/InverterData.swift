@@ -37,7 +37,10 @@ enum InverterData {
             return v & 0xFF
         }
         guard bytes.count >= 5 else { throw ParseError.tooShort(bytes.count) }
-        let dataLen = min(bytes[2], bytes.count - 3)
+        // As in the original app, data past the declared byte count is still
+        // read (stored history frames sometimes carry a short count).
+        let available = bytes.count - 3
+        let dataLen = min(available, max(bytes[2], available - 2))
         var regs: [Int: Int] = [:]
         var i = 0
         while 2 * i + 1 < dataLen {

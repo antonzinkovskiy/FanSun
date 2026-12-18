@@ -22,24 +22,82 @@ object InverterData {
     const val REG_STATUS_BITS = 4553      // bit fields, see [toReading]
     const val REG_PV2_POWER = 4563        // W, only on models with a 2nd PV input
 
-    fun parseRegisters(deviceData: String): Map<Int, Int> {
-        val bytes = deviceData.trim()
-            .split('-', ' ', ':')
-            .filter { it.isNotBlank() }
-            .map { it.toInt(16) and 0xFF }
+    const val REG_COUNT = 69              // registers 4501..4569, as the original app reads them
+
+    fun parseHex(deviceData: String): List<Int> = deviceData.trim()
+        .split('-', ' ', ':', '\n')
+        .filter { it.isNotBlank() }
+        .map { it.toInt(16) and 0xFF }
+
+    fun parseRegisters(deviceData: String): Map<Int, Int> = parseRegisters(parseHex(deviceData))
+
+    /**
+     * [bytes] = a Modbus response frame (05 03 <len> <data...> <crc> <crc>).
+     * Like the original app, data past the declared byte count is still read
+     * (stored history frames sometimes carry a short count).
+     */
+    fun parseRegisters(bytes: List<Int>): Map<Int, Int> {
         require(bytes.size >= 5) { "Too few data bytes (${bytes.size})" }
         val declared = bytes[2]
         val available = bytes.size - 3
-        val dataLen = minOf(declared, available)
+        val dataLen = minOf(available, maxOf(declared, available - 2))
         val regs = HashMap<Int, Int>()
         var i = 0
         while (2 * i + 1 < dataLen) {
-            val lo = bytes[3 + 2 * i]
-            val hi = bytes[3 + 2 * i + 1]
+            val lo = bytes[3 + 2 * i] and 0xFF
+            val hi = bytes[3 + 2 * i + 1] and 0xFF
             regs[FIRST_REG + i] = (hi shl 8) or lo
             i++
         }
         return regs
+    }
+
+    /** True if [bytes] looks like an inverter data frame on the MQTT "up" topic. */
+    fun isDataFrame(bytes: ByteArray): Boolean =
+        bytes.size > 100 && bytes[0].toInt() == 5 && bytes[1].toInt() == 3
+
+    /**
+     * The inverter sometimes sends a shorter frame with only the first
+     * registers. As in the original app, overlay it on the last full frame.
+     */
+    fun mergeFrame(previous: ByteArray?, frame: ByteArray): ByteArray {
+        if (previous == null || previous.size < 5) return frame
+        val prevCount = previous[2].toInt() and 0xFF
+        val newCount = frame[2].toInt() and 0xFF
+        if (newCount >= prevCount || frame.size >= previous.size) return frame
+        val merged = previous.copyOf()
+        // New data (without its CRC) replaces the start of the previous frame.
+        System.arraycopy(frame, 0, merged, 0, frame.size - 2)
+        merged[2] = previous[2]
+        return merged
+    }
+
+    /**
+     * The "action" the original app sends to wx/device/control to make the
+     * inverter report registers 4501..4569 (Modbus "read holding registers"
+     * from slave 5). Bytes joined with "-" in decimal, CRC as the app computes it.
+     */
+    fun readRequestAction(): String {
+        val r = intArrayOf(5, 3, (FIRST_REG shr 8) and 0xFF, FIRST_REG and 0xFF, (REG_COUNT shr 8) and 0xFF, REG_COUNT and 0xFF)
+        val words = intArrayOf((r[0] shl 8) or r[1], (r[2] shl 8) or r[3], (r[4] shl 8) or r[5])
+        val crc = appCrc(words)
+        return (r.toList() + listOf(crc and 0xFF, (crc shr 8) and 0xFF)).joinToString("-")
+    }
+
+    /** CRC exactly as the original app's JS computes it (over 16-bit words, poly 0xA003). */
+    internal fun appCrc(words: IntArray): Int {
+        var crc = 0xFFFF
+        for (w in words) {
+            crc = crc xor w
+            repeat(8) {
+                val lsb = crc and 1
+                crc = crc shr 1
+                if (lsb == 1) crc = crc xor 40963
+            }
+        }
+        val lo = crc and 0xFF
+        val hi = (crc shr 8) and 0xFF
+        return (lo shl 8) or hi
     }
 
     fun toReading(regs: Map<Int, Int>): Reading {

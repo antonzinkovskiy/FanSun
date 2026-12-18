@@ -10,6 +10,7 @@ enum Repository {
         do {
             let (snap, _) = try await fetch(store: store)
             store.snapshot = snap
+            GridNotifier.onReading(snap, store: store)
             return snap
         } catch {
             var snap = store.snapshot ?? .empty
@@ -24,6 +25,7 @@ enum Repository {
         do {
             let (snap, devices) = try await fetch(store: store)
             store.snapshot = snap
+            GridNotifier.onReading(snap, store: store)
             return (snap, devices)
         } catch {
             var snap = store.snapshot ?? .empty
@@ -59,6 +61,27 @@ enum Repository {
         let device = devices.first(where: { $0.id == store.deviceId }) ?? first
         if store.deviceId != device.id { store.deviceId = device.id }
         return (try buildSnapshot(device), devices)
+    }
+
+    /// History records of the selected inverter for one day.
+    static func history(day: Date, store: Store = .shared) async throws -> [SunlineAPI.HistoryPoint] {
+        guard store.isConfigured else {
+            throw SunlineAPI.APIError(errno: -1, message: "Налаштуйте акаунт")
+        }
+        let api = SunlineAPI(baseURL: store.server)
+        var login: SunlineAPI.Login
+        if store.token.isEmpty || store.nickName.isEmpty {
+            login = try await relogin(api, store)
+        } else {
+            login = SunlineAPI.Login(token: store.token, nickName: store.nickName)
+        }
+        if store.deviceId.isEmpty { _ = try await fetch(store: store) }
+        do {
+            return try await api.history(login, deviceId: store.deviceId, day: day)
+        } catch let e as SunlineAPI.APIError where e.errno == SunlineAPI.errnoNotLoggedIn {
+            login = try await relogin(api, store)
+            return try await api.history(login, deviceId: store.deviceId, day: day)
+        }
     }
 
     static func buildSnapshot(_ device: SunlineAPI.Device) throws -> Snapshot {

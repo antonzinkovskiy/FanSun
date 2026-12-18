@@ -67,6 +67,62 @@ struct SunlineAPI {
         }
     }
 
+    struct HistoryPoint {
+        let time: Date
+        let reading: Reading
+    }
+
+    /// Stored 5-minute records for one local calendar day, oldest first.
+    func history(_ login: Login, deviceId: String, day: Date, calendar: Calendar = .current) async throws -> [HistoryPoint] {
+        let start = calendar.startOfDay(for: day)
+        let end = calendar.date(byAdding: DateComponents(day: 1, second: -1), to: start) ?? start
+        let body: [String: Any] = [
+            "userId": login.nickName,
+            "devId": deviceId,
+            "start_time": Self.requestTime.string(from: start),
+            "end_time": Self.requestTime.string(from: end),
+        ]
+        let json = try await post("wx/device/findDevInfoListByTime", body: body, token: login.token)
+        let list = (json["data"] as? [String: Any])?["list"] as? [[String: Any]] ?? []
+        let points: [HistoryPoint] = list.compactMap { o in
+            guard let time = Self.parseServerTime(Self.string(o, "dataTime")),
+                  let raw = Self.string(o, "deviceData"),
+                  let regs = try? InverterData.parseRegisters(raw) else { return nil }
+            return HistoryPoint(time: time, reading: InverterData.reading(from: regs))
+        }
+        return points.sorted { $0.time < $1.time }
+    }
+
+    /// The backend stores and expects times in China time (UTC+8).
+    static let serverZone = TimeZone(identifier: "Asia/Shanghai")!
+
+    private static let requestTime: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = serverZone
+        f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+        return f
+    }()
+
+    private static let serverTime: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = serverZone
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return f
+    }()
+
+    /// "2026-12-17 14:05:00" (or with 'T', or epoch seconds/millis) -> Date.
+    static func parseServerTime(_ text: String?) -> Date? {
+        guard let text, !text.isEmpty, text != "null" else { return nil }
+        if let n = Double(text) {
+            return Date(timeIntervalSince1970: n < 100_000_000_000 ? n : n / 1000)
+        }
+        var t = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "T", with: " ")
+        if let dot = t.firstIndex(of: ".") { t = String(t[..<dot]) }
+        return serverTime.date(from: t)
+    }
+
     private func post(_ path: String, body: [String: Any], token: String?) async throws -> [String: Any] {
         var base = baseURL
         while base.hasSuffix("/") { base.removeLast() }

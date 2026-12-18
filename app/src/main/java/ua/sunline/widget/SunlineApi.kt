@@ -6,6 +6,10 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /**
  * Client for the Sunline cloud API, the same one the original app uses
@@ -69,6 +73,40 @@ class SunlineApi(private val baseUrl: String) {
         return result
     }
 
+    /** Asks the inverter (through the cloud) to report fresh data on MQTT "<devId>/up". */
+    fun requestFreshData(login: Login, deviceId: String) {
+        val body = JSONObject()
+            .put("userId", login.nickName)
+            .put("devId", deviceId)
+            .put("action", InverterData.readRequestAction())
+        post("wx/device/control", body, login.token)
+    }
+
+    data class HistoryPoint(val timeMillis: Long, val reading: Reading)
+
+    /** Stored 5-minute records for one local calendar day, oldest first. */
+    fun history(login: Login, deviceId: String, day: LocalDate, zone: ZoneId = ZoneId.systemDefault()): List<HistoryPoint> {
+        val start = day.atStartOfDay(zone).withZoneSameInstant(SERVER_ZONE).toLocalDateTime()
+        val end = day.atTime(23, 59, 59).atZone(zone).withZoneSameInstant(SERVER_ZONE).toLocalDateTime()
+        val body = JSONObject()
+            .put("userId", login.nickName)
+            .put("devId", deviceId)
+            .put("start_time", start.format(REQUEST_TIME))
+            .put("end_time", end.format(REQUEST_TIME))
+        val data = post("wx/device/findDevInfoListByTime", body, login.token).optJSONObject("data")
+        val list = data?.optJSONArray("list") ?: JSONArray()
+        val points = ArrayList<HistoryPoint>()
+        for (i in 0 until list.length()) {
+            val o = list.optJSONObject(i) ?: continue
+            val time = parseServerTime(o.optString("dataTime")) ?: continue
+            val raw = o.optString("deviceData").takeIf { it.isNotEmpty() } ?: continue
+            val reading = runCatching { InverterData.toReading(InverterData.parseRegisters(raw)) }.getOrNull() ?: continue
+            points.add(HistoryPoint(time, reading))
+        }
+        points.sortBy { it.timeMillis }
+        return points
+    }
+
     private fun post(path: String, body: JSONObject, token: String?): JSONObject {
         val conn = URL(baseUrl.trimEnd('/') + "/" + path).openConnection() as HttpURLConnection
         try {
@@ -96,6 +134,21 @@ class SunlineApi(private val baseUrl: String) {
     companion object {
         const val SERVER_1 = "http://47.99.135.189:8080/"
         const val SERVER_2 = "http://47.91.125.67:8080/"
+
+        /** The backend stores and expects times in China time (UTC+8). */
+        val SERVER_ZONE: ZoneId = ZoneId.of("Asia/Shanghai")
+        private val REQUEST_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss")
+
+        /** "2026-12-17 14:05:00" (or with 'T') in server time -> epoch millis. */
+        fun parseServerTime(text: String?): Long? {
+            if (text.isNullOrBlank() || text == "null") return null
+            text.toLongOrNull()?.let { return if (it < 100_000_000_000L) it * 1000 else it }
+            val t = text.trim().replace('T', ' ').substringBefore('.')
+            return runCatching {
+                LocalDateTime.parse(t, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
+                    .atZone(SERVER_ZONE).toInstant().toEpochMilli()
+            }.getOrNull()
+        }
 
         /** errno the backend returns when the token is missing/expired. */
         const val ERRNO_NOT_LOGGED_IN = 501

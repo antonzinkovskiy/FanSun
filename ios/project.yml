@@ -7,8 +7,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.5"
-    CURRENT_PROJECT_VERSION: "5"
+    MARKETING_VERSION: "0.6"
+    CURRENT_PROJECT_VERSION: "6"
     CODE_SIGN_STYLE: Automatic
     # Set your Apple team here or in Xcode (Signing & Capabilities).
     DEVELOPMENT_TEAM: ""
@@ -29,6 +29,8 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [ua.sunline.widget.refresh]
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         # The Sunline cloud only speaks plain HTTP (and by IP address).

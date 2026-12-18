@@ -11,8 +11,8 @@ android {
         applicationId = "ua.sunline.widget"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.5"
+        versionCode = 6
+        versionName = "0.6"
     }
 
     buildTypes {
@@ -31,5 +31,6 @@ android {
 
 dependencies {
     implementation("androidx.work:work-runtime:2.9.1")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("junit:junit:4.13.2")
 }

@@ -94,6 +94,49 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
 
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Сповіщення та оновлення"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <CheckBox
+            android:id="@+id/grid_notify"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Сповіщати, коли світло зникає / з'являється" />
+
+        <CheckBox
+            android:id="@+id/live"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Режим наживо (MQTT): миттєві дані та сповіщення" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Без режиму наживо дані оновлюються раз на 15 хв (мінімум Android), сповіщення приходять із такою ж затримкою. Режим наживо тримає одне з'єднання з сервером Sunline (як оригінальний застосунок, коли відкритий) і показує постійне сповіщення."
+            android:textSize="12sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Наживо: запитувати дані, якщо інвертор мовчить" />
+
+        <Spinner
+            android:id="@+id/poll_spinner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <Button
+            android:id="@+id/battery_opt"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Дозволити роботу у фоні (без економії заряду)" />
+
         <Button
             android:id="@+id/save"
             android:layout_width="match_parent"

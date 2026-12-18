@@ -76,6 +76,20 @@ final class Store {
         set { d.set(newValue, forKey: "min_soc") }
     }
 
+    /// Notify when the grid goes off / comes back.
+    var gridNotify: Bool {
+        get { d.object(forKey: "grid_notify") as? Bool ?? true }
+        set { d.set(newValue, forKey: "grid_notify") }
+    }
+
+    var gridState: GridState {
+        get {
+            guard let data = d.data(forKey: "grid_state") else { return .empty }
+            return (try? JSONDecoder().decode(GridState.self, from: data)) ?? .empty
+        }
+        set { d.set(try? JSONEncoder().encode(newValue), forKey: "grid_state") }
+    }
+
     var isConfigured: Bool { !account.isEmpty && !passwordMd5.isEmpty }
 
     var snapshot: Snapshot? {

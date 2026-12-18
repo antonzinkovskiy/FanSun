@@ -48,6 +48,7 @@ open class SunlineWidget : AppWidgetProvider() {
         super.onReceive(context, intent)
         if (intent.action == ACTION_REFRESH) {
             render(context, refreshing = true)
+            LiveService.poke(context)
             refreshNow(context)
         }
     }
@@ -142,6 +143,7 @@ open class SunlineWidget : AppWidgetProvider() {
                 s == null -> "немає даних"
                 s.error != null -> "⚠ ${s.error}"
                 !s.online -> "інвертор офлайн · ${time(s.fetchedAt)}"
+                s.isLive -> "● наживо ${time(s.fetchedAt)}"
                 else -> "оновлено ${time(s.fetchedAt)}"
             }
             v.setTextViewText(R.id.footer, footer)
@@ -162,7 +164,8 @@ open class SunlineWidget : AppWidgetProvider() {
 
         private fun settingsIntent(context: Context) = PendingIntent.getActivity(
             context, 1,
-            Intent(context, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            Intent(context, if (Prefs(context).isConfigured) MainActivity::class.java else SettingsActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 

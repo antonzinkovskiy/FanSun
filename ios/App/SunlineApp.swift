@@ -1,12 +1,51 @@
+import BackgroundTasks
 import SwiftUI
 import WidgetKit
 
 @main
 struct SunlineApp: App {
+    @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        BackgroundRefresh.register()
+    }
+
     var body: some Scene {
         WindowGroup {
-            SettingsView()
+            TabView {
+                StatusView()
+                    .tabItem { Label("Стан", systemImage: "bolt.fill") }
+                SettingsView()
+                    .tabItem { Label("Налаштування", systemImage: "gearshape") }
+            }
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { BackgroundRefresh.schedule() }
+        }
+    }
+}
+
+/// Best-effort background refresh: iOS decides when (and whether) it runs,
+/// typically every 15–60 minutes for an app that is used regularly.
+enum BackgroundRefresh {
+    static let id = "ua.sunline.widget.refresh"
+
+    static func register() {
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: id, using: nil) { task in
+            schedule()
+            let work = Task {
+                await Repository.refresh()
+                WidgetCenter.shared.reloadAllTimelines()
+                task.setTaskCompleted(success: true)
+            }
+            task.expirationHandler = { work.cancel() }
+        }
+    }
+
+    static func schedule() {
+        let req = BGAppRefreshTaskRequest(identifier: id)
+        req.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+        try? BGTaskScheduler.shared.submit(req)
     }
 }
 
@@ -22,6 +61,7 @@ struct SettingsView: View {
     @State private var deviceId = ""
     @State private var status = ""
     @State private var busy = false
+    @State private var gridNotify = true
 
     var body: some View {
         NavigationStack {
@@ -72,6 +112,18 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("Світло зникло / з'явилося", isOn: $gridNotify)
+                        .onChange(of: gridNotify) { _, on in
+                            store.gridNotify = on
+                            if on { Task { _ = await GridNotifier.requestPermission() } }
+                        }
+                } header: {
+                    Text("Сповіщення")
+                } footer: {
+                    Text("На iOS сповіщення приходять, коли система оновлює віджет або застосунок у фоні — зазвичай раз на 15–60 хв. Миттєві сповіщення на iPhone потребують окремого сервера.")
+                }
+
+                Section {
                     Button {
                         save()
                     } label: {
@@ -108,6 +160,7 @@ struct SettingsView: View {
         capacity = String(store.capacityKwh)
         minSoc = String(store.minSocPercent)
         deviceId = store.deviceId
+        gridNotify = store.gridNotify
         if let s = store.snapshot { status = s.debug.isEmpty ? (s.error ?? "") : s.debug }
     }
 
@@ -135,6 +188,7 @@ struct SettingsView: View {
                 if !list.isEmpty {
                     devices = list
                     deviceId = store.deviceId
+        gridNotify = store.gridNotify
                 }
                 status = snap.error.map { "Помилка: \($0)\n\n\(snap.debug)" } ?? "✓ Готово\n\n\(snap.debug)"
                 WidgetCenter.shared.reloadAllTimelines()

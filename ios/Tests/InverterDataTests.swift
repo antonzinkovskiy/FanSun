@@ -70,4 +70,43 @@ final class InverterDataTests: XCTestCase {
         store.snapshot = .sample
         XCTAssertEqual(store.snapshot, .sample)
     }
+
+    func testServerTimeIsChinaTime() {
+        // 2026-12-17 14:05:00 UTC+8 = 06:05:00 UTC
+        XCTAssertEqual(SunlineAPI.parseServerTime("2026-12-17 14:05:00")?.timeIntervalSince1970, 1797487500)
+        XCTAssertEqual(SunlineAPI.parseServerTime("2026-12-17T14:05:00.000")?.timeIntervalSince1970, 1797487500)
+        XCTAssertNil(SunlineAPI.parseServerTime(""))
+    }
+
+    func testGridDebounce() {
+        let t = Date()
+        var (s, changed) = GridState.step(.empty, reading: true, now: t, required: 1)
+        XCTAssertFalse(changed, "first value never notifies")
+        (s, changed) = GridState.step(s, reading: true, now: t, required: 1)
+        XCTAssertFalse(changed)
+        (s, changed) = GridState.step(s, reading: false, now: t, required: 2)
+        XCTAssertFalse(changed)
+        (s, changed) = GridState.step(s, reading: false, now: t, required: 2)
+        XCTAssertTrue(changed)
+        XCTAssertEqual(s.confirmed, false)
+    }
+
+    func testOutages() {
+        let m: TimeInterval = 60
+        let base = Date(timeIntervalSince1970: 0)
+        let pts: [(Date, Bool?)] = [0, 5, 10, 15, 20, 25, 30, 35, 100, 105].map { t in
+            let on = !(t >= 10 && t < 30) && t != 100
+            return (base.addingTimeInterval(Double(t) * m), on)
+        }
+        let out = HistoryStats.outages(pts)
+        XCTAssertEqual(out.count, 2)
+        XCTAssertEqual(out.total, 25 * m, accuracy: 0.1)
+    }
+
+    func testShortDeclaredCountStillReadsData() throws {
+        // History frames may declare fewer bytes than they carry.
+        let r = InverterData.reading(from: try InverterData.parseRegisters("05-03-02-04-00-32-00-AB-CD"))
+        XCTAssertEqual(r.workState, 4)
+        XCTAssertEqual(r.acVoltage!, 5.0, accuracy: 0.01)
+    }
 }

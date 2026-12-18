@@ -2,7 +2,7 @@ package ua.sunline.widget
 
 import android.content.Context
 
-/** Fetches fresh data from the cloud and turns it into a [Snapshot]. */
+/** Talks to the cloud and turns readings into [Snapshot]s. */
 object Repository {
 
     /** Blocking; call off the main thread. Always stores and returns a snapshot. */
@@ -16,41 +16,69 @@ object Repository {
             (previous ?: Snapshot(null, null, null, null, false, null, 0L, null, ""))
                 .copy(error = e.message ?: e.javaClass.simpleName)
         }
-        prefs.snapshot = snap
-        return snap
+        // A live (MQTT) reading is fresher than the server's stored copy: keep it.
+        val keepLive = previous != null && previous.isLive &&
+            System.currentTimeMillis() - previous.fetchedAt < 5 * 60_000
+        if (!keepLive) prefs.snapshot = snap
+        if (snap.error == null && !keepLive) GridNotifier.onReading(context, snap.gridOn, snap.batteryPercent)
+        return if (keepLive) previous!! else snap
+    }
+
+    /**
+     * Runs [block] with a valid login, logging in again once if the stored
+     * token has expired.
+     */
+    fun <T> withLogin(prefs: Prefs, block: (SunlineApi, SunlineApi.Login) -> T): T {
+        if (!prefs.isConfigured) throw IllegalStateException("Відкрийте налаштування")
+        val api = SunlineApi(prefs.server)
+        val login = if (prefs.token.isNotEmpty() && prefs.nickName.isNotEmpty())
+            SunlineApi.Login(prefs.token, prefs.nickName) else relogin(api, prefs)
+        return try {
+            block(api, login)
+        } catch (e: SunlineApi.ApiException) {
+            if (e.errno != SunlineApi.ERRNO_NOT_LOGGED_IN) throw e
+            block(api, relogin(api, prefs))
+        }
+    }
+
+    fun devices(prefs: Prefs): List<SunlineApi.Device> = withLogin(prefs) { api, login -> api.devices(login) }
+
+    /** The selected device (or the first one), remembering the choice. */
+    fun currentDevice(prefs: Prefs, devices: List<SunlineApi.Device>): SunlineApi.Device {
+        if (devices.isEmpty()) throw IllegalStateException("Немає прив'язаних інверторів")
+        val device = devices.firstOrNull { it.id == prefs.deviceId } ?: devices.first()
+        if (prefs.deviceId != device.id) prefs.deviceId = device.id
+        return device
     }
 
     private fun fetch(prefs: Prefs): Snapshot {
-        if (!prefs.isConfigured) throw IllegalStateException("Відкрийте налаштування")
-        val api = SunlineApi(prefs.server)
-
-        var login = if (prefs.token.isNotEmpty() && prefs.nickName.isNotEmpty())
-            SunlineApi.Login(prefs.token, prefs.nickName) else relogin(api, prefs)
-
-        val devices = try {
-            api.devices(login)
-        } catch (e: SunlineApi.ApiException) {
-            if (e.errno != SunlineApi.ERRNO_NOT_LOGGED_IN) throw e
-            login = relogin(api, prefs)
-            api.devices(login)
-        }
-        if (devices.isEmpty()) throw IllegalStateException("Немає прив'язаних інверторів")
-
-        val device = devices.firstOrNull { it.id == prefs.deviceId } ?: devices.first()
-        if (prefs.deviceId != device.id) prefs.deviceId = device.id
-        return buildSnapshot(prefs, device)
-    }
-
-    fun buildSnapshot(prefs: Prefs, device: SunlineApi.Device): Snapshot {
+        val device = currentDevice(prefs, devices(prefs))
         val raw = device.lastData ?: throw IllegalStateException("Сервер не надіслав даних")
         val reading = InverterData.toReading(InverterData.parseRegisters(raw))
+        return buildSnapshot(
+            prefs, reading,
+            online = device.online,
+            dataTimeMillis = SunlineApi.parseServerTime(device.lastDataTime),
+            deviceLine = "${device.name} (${device.id})",
+            source = Snapshot.SOURCE_SERVER,
+        )
+    }
+
+    fun buildSnapshot(
+        prefs: Prefs,
+        reading: Reading,
+        online: Boolean,
+        dataTimeMillis: Long?,
+        deviceLine: String,
+        source: String,
+    ): Snapshot {
         val hours = InverterData.runtimeHours(
             prefs.capacityKwh, reading.batteryPercent, prefs.minSocPercent, reading.loadW
         )
         val debug = buildString {
-            append("Пристрій: ${device.name} (${device.id})\n")
-            append("Статус: ${if (device.online) "онлайн" else "офлайн"}\n")
-            device.lastDataTime?.let { append("Час даних: $it\n") }
+            append("Пристрій: $deviceLine\n")
+            append("Статус: ${if (online) "онлайн" else "офлайн"} · джерело: $source\n")
+            dataTimeMillis?.let { append("Час даних: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))}\n") }
             append("Мережа: ${reading.acVoltage?.let { "%.1f V".format(it) } ?: "?"}, статус входу ${acInputStatusName(reading.acInputStatus)}\n")
             append("АКБ: ${reading.batteryPercent ?: "?"}% / ${reading.batteryVoltage?.let { "%.1f V".format(it) } ?: "?"}\n")
             append("Навантаження: ${reading.loadW ?: "?"} W\n")
@@ -62,14 +90,15 @@ object Repository {
             batteryPercent = reading.batteryPercent,
             loadW = reading.loadW,
             runtimeHours = hours,
-            online = device.online,
-            dataTime = device.lastDataTime,
+            online = online,
+            dataTime = dataTimeMillis?.toString(),
             fetchedAt = System.currentTimeMillis(),
             error = null,
             debug = debug,
             pvW = reading.pvW,
             gridVoltage = reading.acVoltage,
             batteryVoltage = reading.batteryVoltage,
+            source = source,
         )
     }
 
