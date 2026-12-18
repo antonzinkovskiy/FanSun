@@ -39,7 +39,7 @@
         <receiver
             android:name=".SunlineWidget"
             android:exported="false"
-            android:label="Sunline 4×1">
+            android:label="FanSun 4×1">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="ua.sunline.widget.REFRESH" />
@@ -51,7 +51,7 @@
         <receiver
             android:name=".SunlineWidget2x2"
             android:exported="false"
-            android:label="Sunline 2×2">
+            android:label="FanSun 2×2">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -62,7 +62,7 @@
         <receiver
             android:name=".SunlineWidget4x2"
             android:exported="false"
-            android:label="Sunline 4×2">
+            android:label="FanSun 4×2">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

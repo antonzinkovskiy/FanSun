@@ -42,7 +42,7 @@ struct Provider: TimelineProvider {
 
 /// Tap on ↻ in the widget: fetch now. WidgetKit reloads the widget afterwards.
 struct RefreshIntent: AppIntent {
-    static var title: LocalizedStringResource = "Оновити Sunline"
+    static var title: LocalizedStringResource = "Оновити FanSun"
 
     func perform() async throws -> some IntentResult {
         await Repository.refresh()
@@ -60,7 +60,7 @@ struct SunlineWidget: Widget {
             SunlineWidgetView(entry: entry)
                 .containerBackground(for: .widget) { Theme.background }
         }
-        .configurationDisplayName("Sunline")
+        .configurationDisplayName("FanSun")
         .description("Світло, заряд АКБ, навантаження і запас годин")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular])
         .contentMarginsDisabled()

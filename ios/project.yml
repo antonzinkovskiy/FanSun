@@ -7,8 +7,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.6"
-    CURRENT_PROJECT_VERSION: "6"
+    MARKETING_VERSION: "0.6.1"
+    CURRENT_PROJECT_VERSION: "7"
     CODE_SIGN_STYLE: Automatic
     # Set your Apple team here or in Xcode (Signing & Capabilities).
     DEVELOPMENT_TEAM: ""
@@ -20,12 +20,12 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ua.sunline.widget
-        PRODUCT_NAME: Sunline
+        PRODUCT_NAME: FanSun
         TARGETED_DEVICE_FAMILY: "1,2"
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: Sunline віджет
+        CFBundleDisplayName: FanSun
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
@@ -54,7 +54,7 @@ targets:
     info:
       path: Widget/Info.plist
       properties:
-        CFBundleDisplayName: Sunline
+        CFBundleDisplayName: FanSun
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:

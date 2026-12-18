@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Sunline віджет</string>
+    <string name="app_name">FanSun</string>
     <string name="widget_description">Світло, заряд АКБ, навантаження і запас годин</string>
     <string name="widget_description_2x2">Квадратний 2×2: світло, АКБ, навантаження, запас годин</string>
     <string name="widget_description_4x2">Великий 4×2: АКБ зі шкалою, світло, сонце, навантаження, запас годин</string>

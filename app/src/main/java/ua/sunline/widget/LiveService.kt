@@ -210,7 +210,7 @@ class LiveService : Service() {
         val title = when (s?.gridOn) {
             true -> "Світло є"
             false -> "Світла немає"
-            null -> "Sunline наживо"
+            null -> "FanSun наживо"
         }
         val text = buildString {
             if (s != null) {

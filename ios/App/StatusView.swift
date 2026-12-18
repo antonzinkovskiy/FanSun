@@ -48,7 +48,7 @@ struct StatusView: View {
                     Text("Смуга під графіком: зелена — світло було, червона — не було. Сервер зберігає дані кожні 5 хвилин.")
                 }
             }
-            .navigationTitle("Sunline")
+            .navigationTitle("FanSun")
             .refreshable { await refresh() }
             .toolbar {
                 Button { Task { await refresh() } } label: {

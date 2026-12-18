@@ -144,12 +144,12 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("Додайте віджет: затисніть головний екран → «+» → Sunline. Для екрана блокування: затисніть екран блокування → Налаштувати.")
+                    Text("Додайте віджет: затисніть головний екран → «+» → FanSun. Для екрана блокування: затисніть екран блокування → Налаштувати.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("Sunline віджет")
+            .navigationTitle("FanSun")
         }
         .onAppear(perform: load)
     }
