@@ -36,6 +36,11 @@ open class SunlineWidget : AppWidgetProvider() {
         schedulePeriodic(context)
     }
 
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        val prefs = Prefs(context)
+        appWidgetIds.forEach { prefs.forgetWidget(it) }
+    }
+
     override fun onDisabled(context: Context) {
         // Called when the last widget of *this* kind is removed; stop the
         // background refresh only if no widget of any kind is left.
@@ -89,15 +94,20 @@ open class SunlineWidget : AppWidgetProvider() {
         fun render(context: Context, refreshing: Boolean = false) {
             val manager = AppWidgetManager.getInstance(context)
             val prefs = Prefs(context)
+            val accounts = prefs.accounts
             for ((layout, ids) in allWidgets(context)) {
-                if (ids.isEmpty()) continue
-                manager.updateAppWidget(ids, buildViews(context, prefs, refreshing, layout))
+                for (id in ids) {
+                    val account = prefs.account(prefs.widgetAccount(id))
+                    manager.updateAppWidget(id, buildViews(context, prefs, accounts.size, account, refreshing, layout))
+                }
             }
         }
 
-        private fun buildViews(context: Context, prefs: Prefs, refreshing: Boolean, layout: Int): RemoteViews {
+        private fun buildViews(
+            context: Context, prefs: Prefs, accountCount: Int, account: Account?, refreshing: Boolean, layout: Int,
+        ): RemoteViews {
             val v = RemoteViews(context.packageName, layout)
-            val s = prefs.snapshot
+            val s = account?.let { prefs.snapshot(it.id) }
 
             // 1. Grid indicator
             when (s?.gridOn) {
@@ -137,35 +147,39 @@ open class SunlineWidget : AppWidgetProvider() {
             v.setTextViewText(R.id.runtime_value, InverterData.formatHours(s?.runtimeHours))
 
             // Footer: time / status / error
-            val footer = when {
+            val status = when {
                 refreshing -> "оновлення…"
-                !prefs.isConfigured -> "натисніть, щоб налаштувати"
+                account == null || !account.isConfigured -> "натисніть, щоб налаштувати"
                 s == null -> "немає даних"
                 s.error != null -> "⚠ ${s.error}"
                 !s.online -> "інвертор офлайн · ${time(s.fetchedAt)}"
                 s.isLive -> "● наживо ${time(s.fetchedAt)}"
                 else -> "оновлено ${time(s.fetchedAt)}"
             }
+            // With several inverters, say which one this widget shows.
+            val footer = if (accountCount > 1 && account != null) "${account.label} · $status" else status
             v.setTextViewText(R.id.footer, footer)
             v.setViewVisibility(R.id.footer, View.VISIBLE)
 
             // Tap = refresh (or open settings if not configured yet)
-            val tap = if (prefs.isConfigured) {
+            val tap = if (account != null && account.isConfigured) {
                 PendingIntent.getBroadcast(
                     context, 0,
                     Intent(context, SunlineWidget::class.java).setAction(ACTION_REFRESH),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
-            } else settingsIntent(context)
+            } else settingsIntent(context, account?.id)
             v.setOnClickPendingIntent(R.id.widget_root, tap)
-            v.setOnClickPendingIntent(R.id.settings_button, settingsIntent(context))
+            v.setOnClickPendingIntent(R.id.settings_button, settingsIntent(context, account?.id))
             return v
         }
 
-        private fun settingsIntent(context: Context) = PendingIntent.getActivity(
-            context, 1,
-            Intent(context, if (Prefs(context).isConfigured) MainActivity::class.java else SettingsActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        /** Opens the main screen on [accountId] (or the settings if nothing is set up yet). */
+        private fun settingsIntent(context: Context, accountId: String?) = PendingIntent.getActivity(
+            context, 1 + (accountId?.hashCode()?.and(0xFFFF) ?: 0),
+            Intent(context, if (Prefs(context).isConfigured) MainActivity::class.java else StationsActivity::class.java)
+                .putExtra(MainActivity.EXTRA_ACCOUNT, accountId)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -185,7 +199,7 @@ class SunlineWidget4x2 : SunlineWidget()
 
 class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
-        Repository.refresh(applicationContext)
+        Repository.refreshAll(applicationContext)
         SunlineWidget.render(applicationContext)
         return Result.success()
     }

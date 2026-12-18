@@ -41,6 +41,25 @@ class SunlineApi(private val baseUrl: String) {
         return Login(token, nick)
     }
 
+    /**
+     * Creates a Sunline account, like the original app's sign-up screen:
+     * {username, password: md5, email}. The original app rejects a username
+     * that looks like an email and passwords shorter than 6 characters.
+     */
+    fun register(username: String, passwordMd5: String, email: String) {
+        val body = JSONObject()
+            .put("username", username)
+            .put("password", passwordMd5)
+            .put("email", email)
+        post("wx/auth/register", body, token = null)
+    }
+
+    /** Binds an inverter (its Wi-Fi module's device id) to the account. */
+    fun bindDevice(login: Login, deviceId: String) {
+        val body = JSONObject().put("userId", login.nickName).put("devId", deviceId)
+        post("wx/device/bindDevice", body, login.token)
+    }
+
     fun devices(login: Login): List<Device> {
         val body = JSONObject().put("userId", login.nickName)
         val data = post("wx/device/findBindDeviceList", body, login.token).getJSONObject("data")
@@ -152,6 +171,16 @@ class SunlineApi(private val baseUrl: String) {
 
         /** errno the backend returns when the token is missing/expired. */
         const val ERRNO_NOT_LOGGED_IN = 501
+
+        /** Returns an error text for the sign-up form, or null if it is valid. */
+        fun validateRegistration(username: String, email: String, password: String, repeat: String): String? = when {
+            username.isEmpty() -> "Введіть логін"
+            Regex("^.+@.+\\..+$").matches(username) -> "Логін не може бути email-адресою"
+            password.length < 6 -> "Пароль має бути не коротший за 6 символів"
+            password != repeat -> "Паролі не збігаються"
+            !Regex("^.+@.+\\..+$").matches(email) -> "Введіть правильний email"
+            else -> null
+        }
 
         fun md5(text: String): String =
             MessageDigest.getInstance("MD5").digest(text.toByteArray(Charsets.UTF_8))

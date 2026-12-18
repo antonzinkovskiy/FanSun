@@ -1,46 +1,135 @@
 package ua.sunline.widget
 
 import android.content.Context
+import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
 
-/** App settings and the last fetched values, in private SharedPreferences. */
+/** One Sunline cloud account and the inverter chosen in it. */
+data class Account(
+    val id: String,
+    /** Name shown in the app, e.g. "Дім" or "Дача". */
+    val label: String,
+    val server: String = SunlineApi.SERVER_1,
+    val account: String = "",
+    /** md5 of the password (what the server expects), never the password itself. */
+    val passwordMd5: String = "",
+    val token: String = "",
+    val nickName: String = "",
+    val deviceId: String = "",
+    val capacityKwh: Double = 5.12,
+    val minSocPercent: Int = 10,
+) {
+    val isConfigured: Boolean get() = account.isNotEmpty() && passwordMd5.isNotEmpty()
+
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id).put("label", label).put("server", server)
+        .put("account", account).put("password_md5", passwordMd5)
+        .put("token", token).put("nick", nickName).put("device_id", deviceId)
+        .put("capacity_kwh", capacityKwh).put("min_soc", minSocPercent)
+
+    companion object {
+        fun newId(): String = UUID.randomUUID().toString().take(8)
+
+        fun fromJson(o: JSONObject) = Account(
+            id = o.getString("id"),
+            label = o.optString("label", "Інвертор"),
+            server = o.optString("server", SunlineApi.SERVER_1),
+            account = o.optString("account"),
+            passwordMd5 = o.optString("password_md5"),
+            token = o.optString("token"),
+            nickName = o.optString("nick"),
+            deviceId = o.optString("device_id"),
+            capacityKwh = o.optDouble("capacity_kwh", 5.12),
+            minSocPercent = o.optInt("min_soc", 10),
+        )
+    }
+}
+
+/** Accounts, app settings and the last fetched values, in private SharedPreferences. */
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("sunline", Context.MODE_PRIVATE)
 
-    var server: String
-        get() = sp.getString("server", SunlineApi.SERVER_1)!!
-        set(v) = sp.edit().putString("server", v).apply()
+    init {
+        migrateSingleAccount()
+    }
 
-    var account: String
-        get() = sp.getString("account", "")!!
-        set(v) = sp.edit().putString("account", v).apply()
+    // ---- accounts -----------------------------------------------------------
 
-    /** md5 of the password (what the server expects), never the password itself. */
-    var passwordMd5: String
-        get() = sp.getString("password_md5", "")!!
-        set(v) = sp.edit().putString("password_md5", v).apply()
+    val accounts: List<Account>
+        get() {
+            val arr = runCatching { JSONArray(sp.getString("accounts", "[]")) }.getOrDefault(JSONArray())
+            return (0 until arr.length()).mapNotNull { runCatching { Account.fromJson(arr.getJSONObject(it)) }.getOrNull() }
+        }
 
-    var token: String
-        get() = sp.getString("token", "")!!
-        set(v) = sp.edit().putString("token", v).apply()
+    private fun writeAccounts(list: List<Account>) {
+        sp.edit().putString("accounts", JSONArray().apply { list.forEach { put(it.toJson()) } }.toString()).commit()
+    }
 
-    var nickName: String
-        get() = sp.getString("nick", "")!!
-        set(v) = sp.edit().putString("nick", v).apply()
+    val configuredAccounts: List<Account> get() = accounts.filter { it.isConfigured }
 
-    var deviceId: String
-        get() = sp.getString("device_id", "")!!
-        set(v) = sp.edit().putString("device_id", v).apply()
+    /** The account with [id], or the first one if there is no such account. */
+    fun account(id: String?): Account? = accounts.let { list -> list.firstOrNull { it.id == id } ?: list.firstOrNull() }
 
-    var capacityKwh: Double
-        get() = sp.getFloat("capacity_kwh", 5.12f).toDouble()
-        set(v) = sp.edit().putFloat("capacity_kwh", v.toFloat()).apply()
+    /** Adds or replaces an account (matched by id). */
+    fun saveAccount(a: Account) = synchronized(LOCK) {
+        val list = accounts.toMutableList()
+        val i = list.indexOfFirst { it.id == a.id }
+        if (i >= 0) list[i] = a else list.add(a)
+        writeAccounts(list)
+    }
 
-    var minSocPercent: Int
-        get() = sp.getInt("min_soc", 10)
-        set(v) = sp.edit().putInt("min_soc", v).apply()
+    /** Read-modify-write of one account; safe against concurrent token updates. */
+    fun updateAccount(id: String, change: (Account) -> Account) = synchronized(LOCK) {
+        val list = accounts.toMutableList()
+        val i = list.indexOfFirst { it.id == id }
+        if (i >= 0) {
+            list[i] = change(list[i])
+            writeAccounts(list)
+        }
+    }
 
-    /** Live mode: keep an MQTT connection open in a foreground service. */
+    fun removeAccount(id: String) = synchronized(LOCK) {
+        writeAccounts(accounts.filter { it.id != id })
+        sp.edit().remove("snapshot_$id").remove("grid_$id").apply()
+    }
+
+    /** True if there is at least one account with a login. */
+    val isConfigured: Boolean get() = accounts.any { it.isConfigured }
+
+    // ---- per-account data -------------------------------------------------
+
+    fun snapshot(accountId: String): Snapshot? =
+        sp.getString("snapshot_$accountId", null)?.let { runCatching { Snapshot.fromJson(JSONObject(it)) }.getOrNull() }
+
+    fun setSnapshot(accountId: String, s: Snapshot?) {
+        sp.edit().putString("snapshot_$accountId", s?.toJson()?.toString()).apply()
+    }
+
+    fun gridState(accountId: String): GridState =
+        sp.getString("grid_$accountId", null)?.let { runCatching { GridState.fromJson(JSONObject(it)) }.getOrNull() }
+            ?: GridState.EMPTY
+
+    fun setGridState(accountId: String, s: GridState) {
+        sp.edit().putString("grid_$accountId", s.toJson().toString()).apply()
+    }
+
+    // ---- widgets ------------------------------------------------------------
+
+    /** Which account a home-screen widget shows (null = the first account). */
+    fun widgetAccount(widgetId: Int): String? = sp.getString("widget_$widgetId", null)
+
+    fun setWidgetAccount(widgetId: Int, accountId: String) {
+        sp.edit().putString("widget_$widgetId", accountId).apply()
+    }
+
+    fun forgetWidget(widgetId: Int) {
+        sp.edit().remove("widget_$widgetId").apply()
+    }
+
+    // ---- app settings -----------------------------------------------------
+
+    /** Live mode: keep MQTT connections open in a foreground service. */
     var liveEnabled: Boolean
         get() = sp.getBoolean("live", false)
         set(v) = sp.edit().putBoolean("live", v).apply()
@@ -55,26 +144,50 @@ class Prefs(context: Context) {
         get() = sp.getInt("poll_min", 3)
         set(v) = sp.edit().putInt("poll_min", v).apply()
 
-    /** Debounced grid state, see [GridNotifier]. */
-    var gridState: GridState
-        get() = GridState(
+    /** Account shown on the main screen. */
+    var selectedAccountId: String?
+        get() = sp.getString("selected_account", null)
+        set(v) = sp.edit().putString("selected_account", v).apply()
+
+    /** Versions up to 0.6 kept one account in flat keys: turn it into the first account. */
+    private fun migrateSingleAccount(): Unit = synchronized(LOCK) {
+        if (sp.contains("accounts")) return
+        val login = sp.getString("account", "") ?: ""
+        if (login.isEmpty()) {
+            writeAccounts(emptyList())
+            return
+        }
+        val id = Account.newId()
+        val a = Account(
+            id = id,
+            label = "Мій інвертор",
+            server = sp.getString("server", SunlineApi.SERVER_1)!!,
+            account = login,
+            passwordMd5 = sp.getString("password_md5", "")!!,
+            token = sp.getString("token", "")!!,
+            nickName = sp.getString("nick", "")!!,
+            deviceId = sp.getString("device_id", "")!!,
+            capacityKwh = sp.getFloat("capacity_kwh", 5.12f).toDouble(),
+            minSocPercent = sp.getInt("min_soc", 10),
+        )
+        val old = GridState(
             confirmed = sp.getInt("grid_confirmed", -1).let { if (it < 0) null else it == 1 },
-            candidate = sp.getInt("grid_candidate", -1).let { if (it < 0) null else it == 1 },
-            count = sp.getInt("grid_count", 0),
+            candidate = null, count = 0,
             since = sp.getLong("grid_since", 0L),
         )
-        set(v) = sp.edit()
-            .putInt("grid_confirmed", v.confirmed?.let { if (it) 1 else 0 } ?: -1)
-            .putInt("grid_candidate", v.candidate?.let { if (it) 1 else 0 } ?: -1)
-            .putInt("grid_count", v.count)
-            .putLong("grid_since", v.since)
-            .apply()
+        val e = sp.edit()
+        sp.getString("snapshot", null)?.let { e.putString("snapshot_$id", it) }
+        e.putString("grid_$id", old.toJson().toString())
+        for (k in listOf("server", "account", "password_md5", "token", "nick", "device_id", "capacity_kwh",
+            "min_soc", "snapshot", "grid_confirmed", "grid_candidate", "grid_count", "grid_since")) e.remove(k)
+        e.putString("accounts", JSONArray().put(a.toJson()).toString())
+        e.commit()
+        Unit
+    }
 
-    val isConfigured: Boolean get() = account.isNotEmpty() && passwordMd5.isNotEmpty()
-
-    var snapshot: Snapshot?
-        get() = sp.getString("snapshot", null)?.let { runCatching { Snapshot.fromJson(JSONObject(it)) }.getOrNull() }
-        set(v) = sp.edit().putString("snapshot", v?.toJson()?.toString()).apply()
+    companion object {
+        private val LOCK = Any()
+    }
 }
 
 /** What the widget shows. */
@@ -116,6 +229,8 @@ data class Snapshot(
     companion object {
         const val SOURCE_SERVER = "сервер"
         const val SOURCE_LIVE = "MQTT наживо"
+
+        val EMPTY = Snapshot(null, null, null, null, false, null, 0L, null, "")
 
         fun fromJson(o: JSONObject) = Snapshot(
             gridOn = if (o.isNull("gridOn")) null else o.getBoolean("gridOn"),

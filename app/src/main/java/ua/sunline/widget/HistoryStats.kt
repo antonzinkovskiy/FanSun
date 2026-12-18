@@ -38,4 +38,41 @@ object HistoryStats {
         }
         return Outages(total, count)
     }
+
+    /** Energy in Wh from power samples, each standing for up to [MAX_STEP_MS]. */
+    fun energyWh(values: List<Pair<Long, Double?>>): Double {
+        var wh = 0.0
+        for (i in 0 until values.size - 1) {
+            val (t, v) = values[i]
+            val dt = minOf(values[i + 1].first - t, MAX_STEP_MS)
+            if (v != null && v > 0) wh += v * dt / 3_600_000.0
+        }
+        return wh
+    }
+
+    /** A change of the grid state during the day. */
+    data class Event(
+        val timeMs: Long,
+        val gridOn: Boolean,
+        val batteryPercent: Int?,
+        /** How long the previous state lasted, if it started within the data. */
+        val previousMs: Long?,
+    )
+
+    /** Grid off/on changes, in order. Short gaps without data do not count as a change. */
+    fun events(points: List<Triple<Long, Boolean?, Int?>>): List<Event> {
+        val result = ArrayList<Event>()
+        var state: Boolean? = null
+        var since: Long? = null
+        for ((t, on, soc) in points) {
+            if (on == null) continue
+            if (state == null) { state = on; continue }
+            if (on != state) {
+                result.add(Event(t, on, soc, since?.let { t - it }))
+                state = on
+                since = t
+            }
+        }
+        return result
+    }
 }

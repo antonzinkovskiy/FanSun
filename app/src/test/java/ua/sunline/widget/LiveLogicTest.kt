@@ -109,3 +109,18 @@ class LiveLogicTest {
         assertNotNull(segs.last())
     }
 }
+
+class AccountJsonTest {
+    @Test
+    fun accountRoundTrip() {
+        val a = Account(id = "ab12", label = "Дача", account = "u", passwordMd5 = "x", deviceId = "D1", capacityKwh = 10.24, minSocPercent = 20)
+        assertEquals(a, Account.fromJson(org.json.JSONObject(a.toJson().toString())))
+    }
+
+    @Test
+    fun gridStateRoundTrip() {
+        val g = GridState(confirmed = false, candidate = true, count = 1, since = 123L)
+        assertEquals(g, GridState.fromJson(org.json.JSONObject(g.toJson().toString())))
+        assertEquals(GridState.EMPTY, GridState.fromJson(org.json.JSONObject(GridState.EMPTY.toJson().toString())))
+    }
+}

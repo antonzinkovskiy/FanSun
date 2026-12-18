@@ -2,61 +2,69 @@ package ua.sunline.widget
 
 import android.content.Context
 
-/** Talks to the cloud and turns readings into [Snapshot]s. */
+/** Talks to the cloud and turns readings into [Snapshot]s, per account. */
 object Repository {
 
-    /** Blocking; call off the main thread. Always stores and returns a snapshot. */
-    fun refresh(context: Context): Snapshot {
+    /** Refreshes every configured account. Blocking; call off the main thread. */
+    fun refreshAll(context: Context) {
+        for (a in Prefs(context).configuredAccounts) refresh(context, a.id)
+    }
+
+    /** Blocking. Always stores and returns a snapshot for [accountId]. */
+    fun refresh(context: Context, accountId: String): Snapshot {
         val prefs = Prefs(context)
-        val previous = prefs.snapshot
+        val previous = prefs.snapshot(accountId)
         val snap = try {
-            fetch(prefs)
+            fetch(prefs, accountId)
         } catch (e: Exception) {
             // Keep the last known values on screen, just mark the error.
-            (previous ?: Snapshot(null, null, null, null, false, null, 0L, null, ""))
-                .copy(error = e.message ?: e.javaClass.simpleName)
+            (previous ?: Snapshot.EMPTY).copy(error = e.message ?: e.javaClass.simpleName)
         }
         // A live (MQTT) reading is fresher than the server's stored copy: keep it.
         val keepLive = previous != null && previous.isLive &&
             System.currentTimeMillis() - previous.fetchedAt < 5 * 60_000
-        if (!keepLive) prefs.snapshot = snap
-        if (snap.error == null && !keepLive) GridNotifier.onReading(context, snap.gridOn, snap.batteryPercent)
-        return if (keepLive) previous!! else snap
+        if (keepLive) return previous!!
+        prefs.setSnapshot(accountId, snap)
+        if (snap.error == null) GridNotifier.onReading(context, accountId, snap.gridOn, snap.batteryPercent)
+        return snap
     }
 
     /**
-     * Runs [block] with a valid login, logging in again once if the stored
-     * token has expired.
+     * Runs [block] with a valid login of [accountId], logging in again once
+     * if the stored token has expired.
      */
-    fun <T> withLogin(prefs: Prefs, block: (SunlineApi, SunlineApi.Login) -> T): T {
-        if (!prefs.isConfigured) throw IllegalStateException("Відкрийте налаштування")
-        val api = SunlineApi(prefs.server)
-        val login = if (prefs.token.isNotEmpty() && prefs.nickName.isNotEmpty())
-            SunlineApi.Login(prefs.token, prefs.nickName) else relogin(api, prefs)
+    fun <T> withLogin(prefs: Prefs, accountId: String, block: (SunlineApi, SunlineApi.Login) -> T): T {
+        val a = prefs.accounts.firstOrNull { it.id == accountId } ?: throw IllegalStateException("Акаунт не знайдено")
+        if (!a.isConfigured) throw IllegalStateException("Відкрийте налаштування")
+        val api = SunlineApi(a.server)
+        val login = if (a.token.isNotEmpty() && a.nickName.isNotEmpty())
+            SunlineApi.Login(a.token, a.nickName) else relogin(api, prefs, a)
         return try {
             block(api, login)
         } catch (e: SunlineApi.ApiException) {
             if (e.errno != SunlineApi.ERRNO_NOT_LOGGED_IN) throw e
-            block(api, relogin(api, prefs))
+            block(api, relogin(api, prefs, a))
         }
     }
 
-    fun devices(prefs: Prefs): List<SunlineApi.Device> = withLogin(prefs) { api, login -> api.devices(login) }
+    fun devices(prefs: Prefs, accountId: String): List<SunlineApi.Device> =
+        withLogin(prefs, accountId) { api, login -> api.devices(login) }
 
-    /** The selected device (or the first one), remembering the choice. */
-    fun currentDevice(prefs: Prefs, devices: List<SunlineApi.Device>): SunlineApi.Device {
+    /** The account's selected device (or its first one), remembering the choice. */
+    fun currentDevice(prefs: Prefs, accountId: String, devices: List<SunlineApi.Device>): SunlineApi.Device {
         if (devices.isEmpty()) throw IllegalStateException("Немає прив'язаних інверторів")
-        val device = devices.firstOrNull { it.id == prefs.deviceId } ?: devices.first()
-        if (prefs.deviceId != device.id) prefs.deviceId = device.id
+        val chosen = prefs.accounts.firstOrNull { it.id == accountId }?.deviceId
+        val device = devices.firstOrNull { it.id == chosen } ?: devices.first()
+        if (chosen != device.id) prefs.updateAccount(accountId) { it.copy(deviceId = device.id) }
         return device
     }
 
-    private fun fetch(prefs: Prefs): Snapshot {
-        val device = currentDevice(prefs, devices(prefs))
+    private fun fetch(prefs: Prefs, accountId: String): Snapshot {
+        val device = currentDevice(prefs, accountId, devices(prefs, accountId))
         val raw = device.lastData ?: throw IllegalStateException("Сервер не надіслав даних")
         val reading = InverterData.toReading(InverterData.parseRegisters(raw))
         return buildSnapshot(
-            prefs, reading,
+            prefs.account(accountId)!!, reading,
             online = device.online,
             dataTimeMillis = SunlineApi.parseServerTime(device.lastDataTime),
             deviceLine = "${device.name} (${device.id})",
@@ -65,7 +73,7 @@ object Repository {
     }
 
     fun buildSnapshot(
-        prefs: Prefs,
+        account: Account,
         reading: Reading,
         online: Boolean,
         dataTimeMillis: Long?,
@@ -73,7 +81,7 @@ object Repository {
         source: String,
     ): Snapshot {
         val hours = InverterData.runtimeHours(
-            prefs.capacityKwh, reading.batteryPercent, prefs.minSocPercent, reading.loadW
+            account.capacityKwh, reading.batteryPercent, account.minSocPercent, reading.loadW
         )
         val debug = buildString {
             append("Пристрій: $deviceLine\n")
@@ -102,10 +110,9 @@ object Repository {
         )
     }
 
-    private fun relogin(api: SunlineApi, prefs: Prefs): SunlineApi.Login {
-        val login = api.login(prefs.account, prefs.passwordMd5)
-        prefs.token = login.token
-        prefs.nickName = login.nickName
+    private fun relogin(api: SunlineApi, prefs: Prefs, a: Account): SunlineApi.Login {
+        val login = api.login(a.account, a.passwordMd5)
+        prefs.updateAccount(a.id) { it.copy(token = login.token, nickName = login.nickName) }
         return login
     }
 }

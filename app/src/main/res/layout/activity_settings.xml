@@ -13,8 +13,33 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Акаунт Sunline"
+            android:text="Інвертори"
             android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Кожен акаунт Sunline — окремий інвертор. Можна додати кілька, наприклад «Дім» і «Дача»."
+            android:textSize="12sp" />
+
+        <Spinner
+            android:id="@+id/account_spinner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <EditText
+            android:id="@+id/label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="Назва (напр. Дім, Дача)"
+            android:inputType="textCapSentences" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Акаунт Sunline"
             android:textStyle="bold" />
 
         <EditText
@@ -30,6 +55,13 @@
             android:layout_height="wrap_content"
             android:hint="Пароль"
             android:inputType="textPassword" />
+
+        <Button
+            android:id="@+id/register_link"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Немає акаунта? Зареєструватися" />
 
         <RadioGroup
             android:layout_width="match_parent"
@@ -94,11 +126,26 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
 
+        <Button
+            android:id="@+id/bind_device"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="➕ Прив'язати інвертор за ID" />
+
+        <Button
+            android:id="@+id/delete_account"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Видалити цей акаунт"
+            android:textColor="#C62828" />
+
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="Сповіщення та оновлення"
+            android:text="Сповіщення та оновлення (для всіх)"
             android:textSize="18sp"
             android:textStyle="bold" />
 

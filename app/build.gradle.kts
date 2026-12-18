@@ -11,8 +11,8 @@ android {
         applicationId = "ua.sunline.widget"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.6.1"
+        versionCode = 8
+        versionName = "0.7"
     }
 
     buildTypes {
@@ -33,4 +33,6 @@ dependencies {
     implementation("androidx.work:work-runtime:2.9.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("junit:junit:4.13.2")
+    // Real org.json for JVM unit tests (the Android one is a stub there).
+    testImplementation("org.json:json:20240303")
 }

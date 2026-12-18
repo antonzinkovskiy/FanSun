@@ -81,7 +81,8 @@ class ChartView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         for (h in 0..24 step 6) {
             val xx = (left + (right - left) * h / 24.0).toFloat()
             canvas.drawLine(xx, top, xx, bottom, axis)
-            canvas.drawText("%02d:00".format(h % 24).let { if (h == 24) "24:00" else it }, xx, height - 4 * density, label)
+            label.textAlign = if (h == 24) Paint.Align.RIGHT else Paint.Align.CENTER
+            canvas.drawText(if (h == 24) "24:00" else "%02d:00".format(h), if (h == 24) right else xx, height - 4 * density, label)
         }
         label.textAlign = Paint.Align.LEFT
 

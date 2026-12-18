@@ -1,53 +1,107 @@
 package ua.sunline.widget
 
 import android.app.Activity
-import android.appwidget.AppWidgetManager
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
-import android.os.Bundle
+import android.view.View
+import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
+import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.RadioButton
 import android.widget.Spinner
 import android.widget.TextView
 
+/**
+ * Accounts (each a Sunline login with its inverter and battery) plus the
+ * app-wide notification / live-mode settings.
+ */
 class SettingsActivity : Activity() {
 
     private lateinit var prefs: Prefs
     private var devices: List<SunlineApi.Device> = emptyList()
+
+    /** The account being edited; a new one is only stored on "Зберегти". */
+    private lateinit var editing: Account
+    private var isNew = false
+
+    private lateinit var accountSpinner: Spinner
+    private lateinit var label: EditText
+    private lateinit var account: EditText
+    private lateinit var password: EditText
+    private lateinit var capacity: EditText
+    private lateinit var minSoc: EditText
+    private lateinit var server1: RadioButton
+    private lateinit var server2: RadioButton
+    private lateinit var deviceSpinner: Spinner
+    private lateinit var status: TextView
+    private lateinit var delete: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
         prefs = Prefs(this)
 
-        // When opened as the widget's configuration screen, let the widget be
-        // added even if the user just presses Back.
-        val widgetId = intent?.extras?.getInt(
-            AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID
-        ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
-        if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-            setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
-        }
-
-        val account = findViewById<EditText>(R.id.account)
-        val password = findViewById<EditText>(R.id.password)
-        val capacity = findViewById<EditText>(R.id.capacity)
-        val minSoc = findViewById<EditText>(R.id.min_soc)
-        val server1 = findViewById<RadioButton>(R.id.server1)
-        val server2 = findViewById<RadioButton>(R.id.server2)
-        val deviceSpinner = findViewById<Spinner>(R.id.device_spinner)
-        val status = findViewById<TextView>(R.id.status)
+        accountSpinner = findViewById(R.id.account_spinner)
+        label = findViewById(R.id.label)
+        account = findViewById(R.id.account)
+        password = findViewById(R.id.password)
+        capacity = findViewById(R.id.capacity)
+        minSoc = findViewById(R.id.min_soc)
+        server1 = findViewById(R.id.server1)
+        server2 = findViewById(R.id.server2)
+        deviceSpinner = findViewById(R.id.device_spinner)
+        status = findViewById(R.id.status)
+        delete = findViewById(R.id.delete_account)
         val save = findViewById<Button>(R.id.save)
         val gridNotify = findViewById<CheckBox>(R.id.grid_notify)
         val live = findViewById<CheckBox>(R.id.live)
         val pollSpinner = findViewById<Spinner>(R.id.poll_spinner)
         val batteryOpt = findViewById<Button>(R.id.battery_opt)
+
+        val start = intent?.getStringExtra(MainActivity.EXTRA_ACCOUNT)
+        if (intent?.getBooleanExtra(EXTRA_NEW, false) == true) showAccount(null)
+        else showAccount(prefs.account(start ?: prefs.selectedAccountId))
+
+        findViewById<Button>(R.id.register_link).setOnClickListener {
+            startActivity(Intent(this, RegisterActivity::class.java))
+            finish()
+        }
+        findViewById<Button>(R.id.bind_device).setOnClickListener { bindDevice() }
+
+        accountSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val list = prefs.accounts
+                when {
+                    position < list.size -> if (list[position].id != editing.id) showAccount(list[position])
+                    !isNew -> showAccount(null) // "+ Додати акаунт"
+                }
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+
+        delete.setOnClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("Видалити «${editing.label}»?")
+                .setMessage("Застосунок забуде цей акаунт і його дані. В оригінальному застосунку Sunline акаунт залишиться.")
+                .setPositiveButton("Видалити") { _, _ ->
+                    prefs.removeAccount(editing.id)
+                    HistoryStore.forget(this, editing.id)
+                    showAccount(prefs.accounts.firstOrNull())
+                    SunlineWidget.render(this)
+                    restartLive()
+                }
+                .setNegativeButton("Скасувати", null)
+                .show()
+        }
 
         gridNotify.isChecked = prefs.gridNotify
         live.isChecked = prefs.liveEnabled
@@ -56,7 +110,7 @@ class SettingsActivity : Activity() {
             POLL_OPTIONS.map { "кожні $it хв" }
         )
         pollSpinner.setSelection(POLL_OPTIONS.indexOf(prefs.pollMinutes).coerceAtLeast(0))
-        val askNotifications = { _: android.widget.CompoundButton, checked: Boolean ->
+        val askNotifications = { _: CompoundButton, checked: Boolean ->
             if (checked && Build.VERSION.SDK_INT >= 33 && !GridNotifier.canNotify(this)) {
                 requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
             }
@@ -74,65 +128,142 @@ class SettingsActivity : Activity() {
             runCatching { startActivity(intent) }
         }
 
-        account.setText(prefs.account)
-        if (prefs.passwordMd5.isNotEmpty()) password.hint = "•••••• (збережено)"
-        capacity.setText(prefs.capacityKwh.toString())
-        minSoc.setText(prefs.minSocPercent.toString())
-        if (prefs.server == SunlineApi.SERVER_2) server2.isChecked = true else server1.isChecked = true
-        prefs.snapshot?.let { status.text = it.debug.ifEmpty { it.error ?: "" } }
-
         save.setOnClickListener {
-            val newAccount = account.text.toString().trim()
+            val newLogin = account.text.toString().trim()
             val newPassword = password.text.toString()
             val server = if (server2.isChecked) SunlineApi.SERVER_2 else SunlineApi.SERVER_1
-
-            val credentialsChanged = newAccount != prefs.account || newPassword.isNotEmpty() || server != prefs.server
-            prefs.account = newAccount
-            if (newPassword.isNotEmpty()) prefs.passwordMd5 = SunlineApi.md5(newPassword)
-            prefs.server = server
-            capacity.text.toString().replace(',', '.').toDoubleOrNull()?.let { prefs.capacityKwh = it }
-            minSoc.text.toString().toIntOrNull()?.let { prefs.minSocPercent = it.coerceIn(0, 100) }
-            if (credentialsChanged) {
-                prefs.token = ""
-                prefs.nickName = ""
+            if (newLogin.isEmpty() || (editing.passwordMd5.isEmpty() && newPassword.isEmpty())) {
+                status.text = "Введіть логін і пароль Sunline"
+                return@setOnClickListener
             }
+            val credentialsChanged = newLogin != editing.account || newPassword.isNotEmpty() || server != editing.server
+            var a = editing.copy(
+                label = label.text.toString().trim().ifEmpty { defaultLabel() },
+                account = newLogin,
+                server = server,
+                passwordMd5 = if (newPassword.isNotEmpty()) SunlineApi.md5(newPassword) else editing.passwordMd5,
+                capacityKwh = capacity.text.toString().replace(',', '.').toDoubleOrNull() ?: editing.capacityKwh,
+                minSocPercent = minSoc.text.toString().toIntOrNull()?.coerceIn(0, 100) ?: editing.minSocPercent,
+            )
+            if (credentialsChanged) a = a.copy(token = "", nickName = "", deviceId = if (newLogin != editing.account) "" else a.deviceId)
+            val pos = deviceSpinner.selectedItemPosition
+            if (!credentialsChanged && pos in devices.indices) a = a.copy(deviceId = devices[pos].id)
+            prefs.saveAccount(a)
+            editing = a
+            isNew = false
+            prefs.selectedAccountId = a.id
             prefs.gridNotify = gridNotify.isChecked
             prefs.liveEnabled = live.isChecked
             prefs.pollMinutes = POLL_OPTIONS[pollSpinner.selectedItemPosition.coerceIn(POLL_OPTIONS.indices)]
-            val pos = deviceSpinner.selectedItemPosition
-            if (pos in devices.indices) prefs.deviceId = devices[pos].id
+            fillAccountSpinner()
 
             save.isEnabled = false
             status.text = "Підключення…"
+            val id = a.id
             Thread {
-                val snap = Repository.refresh(this)
-                val list = runCatching { Repository.devices(prefs) }.getOrDefault(devices)
+                val snap = Repository.refresh(this, id)
+                val list = runCatching { Repository.devices(prefs, id) }.getOrDefault(emptyList())
                 runOnUiThread {
                     save.isEnabled = true
                     password.setText("")
-                    if (prefs.passwordMd5.isNotEmpty()) password.hint = "•••••• (збережено)"
+                    password.hint = "•••••• (збережено)"
                     status.text = if (snap.error != null) "Помилка: ${snap.error}\n\n${snap.debug}" else "✓ Готово\n\n${snap.debug}"
-                    if (list.isNotEmpty()) {
-                        devices = list
-                        deviceSpinner.adapter = ArrayAdapter(
-                            this, android.R.layout.simple_spinner_dropdown_item,
-                            list.map { "${it.name} (${it.id})" }
-                        )
-                        deviceSpinner.setSelection(list.indexOfFirst { it.id == prefs.deviceId }.coerceAtLeast(0))
-                    }
+                    if (list.isNotEmpty() && editing.id == id) showDevices(list, prefs.account(id)?.deviceId)
                     SunlineWidget.render(this)
                     SunlineWidget.schedulePeriodic(this)
-                    if (LiveService.running) LiveService.stop(this) // restart with the new settings
-                    runCatching { LiveService.sync(this) }
-                        .onFailure { status.append("\n\nНе вдалося запустити режим наживо: ${it.message}") }
+                    restartLive()
                 }
             }.start()
         }
     }
 
+    /** Asks for a device id and binds it to the account in the cloud. */
+    private fun bindDevice() {
+        if (isNew || !editing.isConfigured) {
+            status.text = "Спершу збережіть акаунт (логін і пароль), потім прив'язуйте інвертор."
+            return
+        }
+        val input = EditText(this).apply {
+            hint = "ID пристрою (на наклейці Wi-Fi модуля)"
+            setSingleLine()
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Прив'язати інвертор")
+            .setMessage("Введіть ID Wi-Fi модуля інвертора. Сам модуль до Wi-Fi підключається в оригінальному застосунку Sunline.")
+            .setView(input)
+            .setPositiveButton("Прив'язати") { _, _ ->
+                val devId = input.text.toString().trim()
+                if (devId.isEmpty()) return@setPositiveButton
+                val id = editing.id
+                status.text = "Прив'язування…"
+                Thread {
+                    val r = runCatching {
+                        Repository.withLogin(prefs, id) { api, login -> api.bindDevice(login, devId) }
+                        Repository.devices(prefs, id)
+                    }
+                    runOnUiThread {
+                        r.onSuccess { list ->
+                            prefs.updateAccount(id) { it.copy(deviceId = devId) }
+                            status.text = "✓ Інвертор $devId прив'язано"
+                            if (editing.id == id) showDevices(list, devId)
+                            Thread { Repository.refresh(this, id); runOnUiThread { SunlineWidget.render(this) } }.start()
+                        }.onFailure { status.text = "Не вдалося прив'язати: ${it.message}" }
+                    }
+                }.start()
+            }
+            .setNegativeButton("Скасувати", null)
+            .show()
+    }
+
     override fun onResume() {
         super.onResume()
         updateBatteryButton(findViewById(R.id.battery_opt))
+    }
+
+    /** Fills the form with [a], or with a new empty account if null. */
+    private fun showAccount(a: Account?) {
+        isNew = a == null
+        editing = a ?: Account(id = Account.newId(), label = defaultLabel())
+        label.setText(editing.label)
+        account.setText(editing.account)
+        password.setText("")
+        password.hint = if (editing.passwordMd5.isNotEmpty()) "•••••• (збережено)" else "Пароль"
+        capacity.setText(editing.capacityKwh.toString())
+        minSoc.setText(editing.minSocPercent.toString())
+        if (editing.server == SunlineApi.SERVER_2) server2.isChecked = true else server1.isChecked = true
+        delete.visibility = if (isNew) View.GONE else View.VISIBLE
+        showDevices(emptyList(), null)
+        status.text = if (isNew) "Новий акаунт: введіть логін і пароль Sunline та натисніть «Зберегти»."
+        else prefs.snapshot(editing.id)?.let { it.debug.ifEmpty { it.error ?: "" } } ?: ""
+        fillAccountSpinner()
+    }
+
+    private fun fillAccountSpinner() {
+        val list = prefs.accounts
+        val names = list.map { it.label } + (if (isNew) "➕ ${editing.label} (новий)" else "➕ Додати акаунт")
+        accountSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, names)
+        val i = list.indexOfFirst { it.id == editing.id }
+        accountSpinner.setSelection(if (i >= 0) i else list.size, false)
+    }
+
+    private fun showDevices(list: List<SunlineApi.Device>, selected: String?) {
+        devices = list
+        deviceSpinner.adapter = ArrayAdapter(
+            this, android.R.layout.simple_spinner_dropdown_item,
+            list.map { "${it.name} (${it.id})" }.ifEmpty { listOf("— з'явиться після «Зберегти»") }
+        )
+        if (list.isNotEmpty()) deviceSpinner.setSelection(list.indexOfFirst { it.id == selected }.coerceAtLeast(0))
+    }
+
+    private fun defaultLabel(): String {
+        val n = prefs.accounts.size + if (isNew) 1 else 0
+        return if (n <= 1) "Дім" else "Інвертор $n"
+    }
+
+    private fun restartLive() {
+        if (LiveService.running) LiveService.stop(this) // restart with the new settings
+        runCatching { LiveService.sync(this) }
+            .onFailure { status.append("\n\nНе вдалося запустити режим наживо: ${it.message}") }
     }
 
     private fun updateBatteryButton(b: Button) {
@@ -143,5 +274,6 @@ class SettingsActivity : Activity() {
 
     companion object {
         val POLL_OPTIONS = listOf(1, 3, 5, 10)
+        const val EXTRA_NEW = "new_account"
     }
 }
