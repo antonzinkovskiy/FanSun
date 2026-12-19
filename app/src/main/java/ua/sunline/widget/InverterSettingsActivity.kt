@@ -43,8 +43,27 @@ class InverterSettingsActivity : Activity() {
     private lateinit var groups: LinearLayout
 
     private val readTimeout = Runnable {
-        if (values == null && attempts < 3) requestValues()
-        else if (values == null) setStatus("Інвертор не відповів. Перевірте, що він на зв'язку, і натисніть «Оновити».", error = true)
+        if (values != null) return@Runnable
+        log("немає відповіді (спроба $attempts)")
+        if (attempts < 3) requestValues()
+        else {
+            setStatus("Інвертор не відповів на запит налаштувань. Натисніть «Оновити». Якщо не допоможе, надішліть знімок діагностики нижче.", error = true)
+            showLog(true)
+        }
+    }
+
+    /** A short diagnostic log, shown when the inverter does not answer. */
+    private val events = ArrayList<String>()
+    private lateinit var logView: TextView
+
+    private fun log(s: String) {
+        events.add("${java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date())} $s")
+        while (events.size > 30) events.removeAt(0)
+        if (::logView.isInitialized) logView.text = events.joinToString("\n")
+    }
+
+    private fun showLog(show: Boolean) {
+        (logView.parent as View).visibility = if (show) View.VISIBLE else View.GONE
     }
     private val writeTimeout = Runnable {
         val p = pendingWrite ?: return@Runnable
@@ -98,6 +117,15 @@ class InverterSettingsActivity : Activity() {
         }, Ui.matchWidth())
         status = Ui.text(c, "", 14, Ui.MUTED)
         content.addView(status)
+        content.addView(Ui.card(c, padDp = 12, gapDp = 4).apply {
+            addView(Ui.text(c, "Діагностика", 13, Ui.MUTED, bold = true))
+            logView = Ui.text(c, "", 11, Ui.MUTED).apply {
+                typeface = android.graphics.Typeface.MONOSPACE
+                setTextIsSelectable(true)
+            }
+            addView(logView)
+            visibility = View.GONE
+        }, Ui.matchWidth())
         groups = Ui.vbox(c, 12)
         content.addView(groups, Ui.matchWidth())
         render()
@@ -264,9 +292,10 @@ class InverterSettingsActivity : Activity() {
                 }
             }
             ui.post {
-                r.onFailure { setStatus("Помилка: ${it.message}", error = true) }
+                r.onFailure { setStatus("Помилка: ${it.message}", error = true); log("вхід: ${it.message}") }
                 r.onSuccess { (a, l, device) ->
                     api = a; login = l; deviceId = device.id
+                    log("пристрій ${device.id}, ${if (device.online) "онлайн" else "офлайн за даними хмари"}")
                     device.lastData?.let { d ->
                         runCatching { model = InverterSettings.Model.from(InverterData.parseRegisters(d)) }
                     }
@@ -289,16 +318,25 @@ class InverterSettingsActivity : Activity() {
             handler = bg,
             listener = object : MqttWsClient.Listener {
                 override fun onConnected() {
+                    // Like the original app: both topics of the device.
                     mqtt?.subscribe("$devId/up")
-                    ui.post { attempts = 0; requestValues() }
+                    mqtt?.subscribe("$devId/down")
+                    ui.post { log("MQTT підключено"); attempts = 0 }
+                    // Give the broker a moment to apply the subscription.
+                    ui.postDelayed({ requestValues() }, 800)
                 }
 
                 override fun onMessage(topic: String, payload: ByteArray) {
-                    ui.post { onFrame(payload) }
+                    ui.post {
+                        val head = payload.take(3).joinToString("-") { (it.toInt() and 0xFF).toString() }
+                        log("${topic.substringAfter('/')}: ${payload.size} б [$head]")
+                        if (topic.endsWith("/up") || InverterSettings.isSettingsFrame(payload)) onFrame(payload)
+                    }
                 }
 
                 override fun onClosed(reason: String) {
                     ui.post {
+                        log("MQTT закрито: $reason")
                         if (mqtt != null) setStatus("З'єднання розірвано: $reason. Натисніть «Оновити».", error = true)
                     }
                 }
@@ -325,12 +363,16 @@ class InverterSettingsActivity : Activity() {
         attempts++
         if (values == null) setStatus("Читання налаштувань з інвертора…")
         ui.removeCallbacks(readTimeout)
-        ui.postDelayed(readTimeout, 10_000)
+        ui.postDelayed(readTimeout, 12_000)
+        // Only the settings request, as the original screen does: the Wi-Fi
+        // module handles one command at a time and drops one sent right after.
+        val action = InverterSettings.readAction()
         bg.post {
-            runCatching {
-                a.control(l, id, InverterData.readRequestAction()) // model (battery voltage), like the original
-                a.control(l, id, InverterSettings.readAction())
-            }.onFailure { e -> ui.post { setStatus("Помилка запиту: ${e.message}", error = true) } }
+            val r = runCatching { a.control(l, id, action) }
+            ui.post {
+                r.onSuccess { log("запит $action надіслано") }
+                    .onFailure { e -> log("запит не надіслано: ${e.message}"); setStatus("Помилка запиту: ${e.message}", error = true) }
+            }
         }
     }
 
@@ -345,6 +387,7 @@ class InverterSettingsActivity : Activity() {
         if (InverterSettings.isSettingsFrame(b)) {
             ui.removeCallbacks(readTimeout)
             values = InverterSettings.parse(b)
+            showLog(false)
             valuesAt = System.currentTimeMillis()
             if (pendingWrite == null) setStatus("Значення з інвертора · ${Ui.time(valuesAt)}. Натисніть на параметр, щоб змінити.")
             render()
