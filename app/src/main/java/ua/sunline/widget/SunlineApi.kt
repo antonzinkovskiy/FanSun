@@ -101,6 +101,15 @@ class SunlineApi(private val baseUrl: String) {
         post("wx/device/control", body, login.token)
     }
 
+    /** Sends a raw Modbus command ("5-6-…", decimal bytes) to the inverter through the cloud. */
+    fun control(login: Login, deviceId: String, action: String) {
+        val body = JSONObject()
+            .put("userId", login.nickName)
+            .put("devId", deviceId)
+            .put("action", action)
+        post("wx/device/control", body, login.token)
+    }
+
     data class HistoryPoint(val timeMillis: Long, val reading: Reading)
 
     /** Stored 5-minute records for one local calendar day, oldest first. */

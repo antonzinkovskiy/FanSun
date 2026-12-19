@@ -127,6 +127,13 @@
             android:layout_height="wrap_content" />
 
         <Button
+            android:id="@+id/inverter_settings"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="⚙ Параметри інвертора (заряд, батарея, звук…)" />
+
+        <Button
             android:id="@+id/bind_device"
             style="?android:attr/borderlessButtonStyle"
             android:layout_width="wrap_content"

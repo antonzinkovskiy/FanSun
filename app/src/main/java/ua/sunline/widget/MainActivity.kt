@@ -146,6 +146,9 @@ class MainActivity : Activity() {
                 subtitle = Ui.text(c, "", 13, muted).apply { maxLines = 2 }
                 addView(title); addView(subtitle)
             }, Ui.weight())
+            addView(Ui.iconButton(c, R.drawable.ic_gear, "Налаштування інвертора", btnBg, fg) {
+                startActivity(Intent(c, InverterSettingsActivity::class.java).putExtra(EXTRA_ACCOUNT, accountId))
+            })
             addView(Ui.iconButton(c, R.drawable.ic_refresh, "Оновити", btnBg, fg) { refresh() })
         })
 

@@ -50,3 +50,42 @@ class V07Test {
         assertEquals(r, back[0].reading)
     }
 }
+
+class InverterSettingsTest {
+    @Test
+    fun commandsMatchOriginalApp() {
+        // Reference strings computed by running the original app's JS.
+        assertEquals("5-3-19-137-0-33-110-227", InverterSettings.readAction())
+        assertEquals("5-6-19-138-0-0-190-91", InverterSettings.writeAction(5002, 0))
+        assertEquals("5-6-19-138-0-1-190-91", InverterSettings.writeAction(5002, 1))
+        assertEquals("5-6-19-163-2-52-190-91", InverterSettings.writeAction(5027, 564))
+        assertEquals("5-6-19-153-0-3-190-91", InverterSettings.writeAction(5017, 3))
+    }
+
+    @Test
+    fun parseSettingsFrame() {
+        val b = ByteArray(3 + 66 + 2)
+        b[0] = 5; b[1] = 3; b[2] = 66
+        // 5027 (index 26) = 564 = 0x0234, low byte first.
+        b[3 + 52] = 0x34; b[4 + 52] = 0x02
+        b[3 + 16] = 2 // 5009 (index 8)
+        assertEquals(true, InverterSettings.isSettingsFrame(b))
+        val v = InverterSettings.parse(b)
+        assertEquals(564, v[5027])
+        assertEquals(2, v[5009])
+        assertEquals(0, v[5001])
+        assertEquals(true, InverterSettings.writeResult(byteArrayOf(5, 6, 19, -118, 0, 1, 1, 1)))
+        assertEquals(false, InverterSettings.writeResult(byteArrayOf(5, -122, 2, 0, 0)))
+    }
+
+    @Test
+    fun optionsDependOnBattery() {
+        val s48 = InverterSettings.all(InverterSettings.Model(batteryCode = 2)).first { it.reg == 5027 }
+        assertEquals("56.4 V", s48.valueLabel(564))
+        val k = s48.kind as InverterSettings.Kind.Range
+        assertEquals(480, k.min); assertEquals(610, k.max)
+        val out110 = InverterSettings.all(InverterSettings.Model(nominalOutputV = 120)).first { it.reg == 5023 }
+        assertEquals("110 V", out110.valueLabel(110))
+        assertEquals(30, InverterSettings.all(InverterSettings.Model()).size)
+    }
+}

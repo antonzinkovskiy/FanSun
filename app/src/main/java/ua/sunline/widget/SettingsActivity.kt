@@ -75,6 +75,10 @@ class SettingsActivity : Activity() {
             finish()
         }
         findViewById<Button>(R.id.bind_device).setOnClickListener { bindDevice() }
+        findViewById<Button>(R.id.inverter_settings).setOnClickListener {
+            if (isNew || !editing.isConfigured) status.text = "Спершу збережіть акаунт."
+            else startActivity(Intent(this, InverterSettingsActivity::class.java).putExtra(MainActivity.EXTRA_ACCOUNT, editing.id))
+        }
 
         accountSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
