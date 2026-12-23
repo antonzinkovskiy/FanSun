@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FanSun — політика конфіденційності / Privacy Policy</title>
+<style>
+  :root { color-scheme: light dark; --muted: #475569; --line: #e2e8f0; --accent: #2563eb; }
+  @media (prefers-color-scheme: dark) { :root { --muted: #94a3b8; --line: #1e293b; --accent: #60a5fa; } }
+  body { font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  h2 { font-size: 20px; margin-top: 32px; }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  nav a { color: var(--accent); margin-right: 16px; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 48px 0; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { border: 1px solid var(--line); padding: 8px; vertical-align: top; text-align: left; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<nav><a href="#uk">Українська</a><a href="#en">English</a></nav>
+
+<section id="uk" lang="uk">
+<h1>Політика конфіденційності FanSun</h1>
+<p class="meta">Діє з 23 грудня 2026 року. Застосунок для iPhone та Android.</p>
+
+<p>FanSun — неофіційний застосунок для перегляду стану гібридного сонячного інвертора, підключеного до хмари Sunline. Застосунок не пов'язаний із Sunline Technology і не має власного сервера: усі дані йдуть напряму між вашим телефоном і хмарою Sunline, так само як в оригінальному застосунку Sunline.</p>
+
+<h2>Які дані обробляються</h2>
+<table>
+<tr><th>Дані</th><th>Навіщо</th><th>Де зберігаються</th></tr>
+<tr><td>Логін акаунта Sunline (ім'я користувача, email або телефон)</td><td>Вхід у хмару Sunline</td><td>Лише на вашому пристрої; надсилається в хмару Sunline при вході</td></tr>
+<tr><td>Пароль</td><td>Вхід у хмару Sunline</td><td>Сам пароль не зберігається. На пристрої лишається тільки його хеш MD5 — у такому вигляді його вимагає сервер Sunline</td></tr>
+<tr><td>Email (лише під час реєстрації нового акаунта)</td><td>Створення акаунта в хмарі Sunline</td><td>Надсилається в хмару Sunline; FanSun його не зберігає</td></tr>
+<tr><td>ID Wi-Fi модуля інвертора, показники інвертора (напруга, заряд батареї, потужність, налаштування)</td><td>Показ стану, графіків, віджетів і сповіщень; зміна налаштувань інвертора на ваш запит</td><td>Отримуються з хмари Sunline; останні значення кешуються на пристрої</td></tr>
+<tr><td>Ємність батареї і мінімальний заряд, назви станцій</td><td>Розрахунок, на скільки вистачить заряду</td><td>Лише на вашому пристрої</td></tr>
+</table>
+
+<h2>Чого FanSun не робить</h2>
+<ul>
+<li>Не збирає аналітику, не використовує рекламу і не відстежує вас між застосунками й сайтами.</li>
+<li>Не передає ваші дані розробнику FanSun чи будь-яким третім сторонам, крім хмари Sunline, без якої застосунок не працює.</li>
+<li>Не визначає ваше місцезнаходження і не має доступу до контактів, фото чи мікрофона.</li>
+</ul>
+
+<h2>Хмара Sunline</h2>
+<p>Дані акаунта й інвертора зберігаються на серверах Sunline (адреси 47.99.135.189 та 47.91.125.67), і за них відповідає Sunline Technology відповідно до власних правил. Зверніть увагу: сервери Sunline приймають з'єднання лише без шифрування (HTTP і MQTT без TLS). Це обмеження сервера, а не FanSun: оригінальний застосунок Sunline працює так само.</p>
+
+<h2>Сповіщення і віджети</h2>
+<p>Сповіщення «світло зникло / з'явилося» формуються на самому пристрої, без стороннього сервера push-сповіщень. Віджети читають ті самі дані з пам'яті пристрою.</p>
+
+<h2>Видалення даних</h2>
+<ul>
+<li>Щоб видалити дані з телефона, приберіть станцію в її налаштуваннях (на iPhone: Станція → Акаунт і батарея → «Прибрати станцію з FanSun») або видаліть застосунок.</li>
+<li>Щоб видалити сам акаунт у хмарі Sunline, на iPhone натисніть «Видалити акаунт Sunline» на тому ж екрані (на Android це можна зробити в оригінальному застосунку Sunline). Акаунт буде видалено на сервері Sunline, і повернути його не можна.</li>
+</ul>
+
+<h2>Діти</h2>
+<p>Застосунок не призначений для дітей і свідомо не збирає їхніх даних.</p>
+
+<h2>Зміни і контакти</h2>
+<p>Про зміни цієї політики буде повідомлено на цій сторінці та в <a href="https://github.com/antonzinkovskiy/FanSun">репозиторії FanSun</a>. Питання можна поставити в розділі <a href="https://github.com/antonzinkovskiy/FanSun/issues">Issues</a>.</p>
+</section>
+
+<hr>
+
+<section id="en" lang="en">
+<h1>FanSun Privacy Policy</h1>
+<p class="meta">Effective December 23, 2026. Applies to the iPhone and Android apps.</p>
+
+<p>FanSun is an unofficial app for monitoring a hybrid solar inverter connected to the Sunline cloud. It is not affiliated with Sunline Technology and has no server of its own: all data travels directly between your phone and the Sunline cloud, just as with the original Sunline app.</p>
+
+<h2>Data the app handles</h2>
+<table>
+<tr><th>Data</th><th>Purpose</th><th>Where it is kept</th></tr>
+<tr><td>Sunline account login (username, email or phone number)</td><td>Signing in to the Sunline cloud</td><td>Only on your device; sent to the Sunline cloud when signing in</td></tr>
+<tr><td>Password</td><td>Signing in to the Sunline cloud</td><td>The password itself is not stored. Only its MD5 hash is kept on the device, because that is the form the Sunline server requires</td></tr>
+<tr><td>Email (only when you create a new account)</td><td>Creating an account in the Sunline cloud</td><td>Sent to the Sunline cloud; not stored by FanSun</td></tr>
+<tr><td>Inverter Wi-Fi module ID and inverter readings (voltage, battery charge, power, settings)</td><td>Showing status, charts, widgets and notifications; changing inverter settings when you ask</td><td>Received from the Sunline cloud; the latest values are cached on the device</td></tr>
+<tr><td>Battery capacity, minimum charge, station names</td><td>Estimating how long the battery will last</td><td>Only on your device</td></tr>
+</table>
+
+<h2>What FanSun does not do</h2>
+<ul>
+<li>No analytics, no advertising, no tracking across apps or websites.</li>
+<li>Your data is not shared with the FanSun developer or any third party other than the Sunline cloud, which the app needs in order to work.</li>
+<li>No location, contacts, photos or microphone access.</li>
+</ul>
+
+<h2>The Sunline cloud</h2>
+<p>Account and inverter data are stored on Sunline's servers (47.99.135.189 and 47.91.125.67) and are the responsibility of Sunline Technology under its own terms. Please note that the Sunline servers only accept unencrypted connections (HTTP and MQTT without TLS). This is a limitation of the server, not of FanSun; the original Sunline app works the same way.</p>
+
+<h2>Notifications and widgets</h2>
+<p>"Power went off / came back" notifications are created on the device itself, without a third-party push server. Widgets read the same data from the device's storage.</p>
+
+<h2>Deleting your data</h2>
+<ul>
+<li>To delete data from your phone, remove the station in its settings (on iPhone: Station → Account and battery → "Remove station from FanSun") or delete the app.</li>
+<li>To delete the Sunline cloud account itself, on iPhone tap "Delete Sunline account" on the same screen (on Android, use the original Sunline app). The account is deleted on the Sunline server and cannot be restored.</li>
+</ul>
+
+<h2>Children</h2>
+<p>The app is not directed at children and does not knowingly collect their data.</p>
+
+<h2>Changes and contact</h2>
+<p>Changes to this policy will be posted on this page and in the <a href="https://github.com/antonzinkovskiy/FanSun">FanSun repository</a>. Questions can be asked in <a href="https://github.com/antonzinkovskiy/FanSun/issues">Issues</a>.</p>
+</section>
+</body>
+</html>
