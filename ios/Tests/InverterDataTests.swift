@@ -67,8 +67,9 @@ final class InverterDataTests: XCTestCase {
 
     func testSnapshotRoundTrip() throws {
         let store = Store(defaults: UserDefaults(suiteName: "test-\(UUID().uuidString)"))
-        store.snapshot = .sample
-        XCTAssertEqual(store.snapshot, .sample)
+        store.setSnapshot(.sample, for: "a")
+        XCTAssertEqual(store.snapshot("a"), .sample)
+        XCTAssertNil(store.snapshot("b"))
     }
 
     func testServerTimeIsChinaTime() {

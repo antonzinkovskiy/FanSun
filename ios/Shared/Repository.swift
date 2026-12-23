@@ -3,84 +3,81 @@ import Foundation
 /// Fetches fresh data from the cloud and turns it into a [Snapshot].
 enum Repository {
 
-    /// Always stores and returns a snapshot; on error keeps the last values
-    /// and only sets `error`.
-    @discardableResult
-    static func refresh(store: Store = .shared) async -> Snapshot {
-        do {
-            let (snap, _) = try await fetch(store: store)
-            store.snapshot = snap
-            GridNotifier.onReading(snap, store: store)
-            return snap
-        } catch {
-            var snap = store.snapshot ?? .empty
-            snap.error = error.localizedDescription
-            store.snapshot = snap
-            return snap
+    /// Refreshes every configured station.
+    static func refreshAll(store: Store = .shared) async {
+        await withTaskGroup(of: Void.self) { group in
+            for s in store.configuredStations {
+                group.addTask { _ = await refresh(s.id, store: store) }
+            }
         }
     }
 
+    /// Always stores and returns a snapshot; on error keeps the last values
+    /// and only sets `error`.
+    @discardableResult
+    static func refresh(_ stationId: String, store: Store = .shared) async -> Snapshot {
+        await refreshWithDevices(stationId, store: store).0
+    }
+
     /// Like [refresh] but also returns the device list (for the settings screen).
-    static func refreshWithDevices(store: Store = .shared) async -> (Snapshot, [SunlineAPI.Device]) {
+    static func refreshWithDevices(_ stationId: String, store: Store = .shared) async -> (Snapshot, [SunlineAPI.Device]) {
         do {
-            let (snap, devices) = try await fetch(store: store)
-            store.snapshot = snap
-            GridNotifier.onReading(snap, store: store)
+            let (snap, devices) = try await fetch(stationId, store: store)
+            store.setSnapshot(snap, for: stationId)
+            GridNotifier.onReading(snap, stationId: stationId, store: store)
             return (snap, devices)
         } catch {
-            var snap = store.snapshot ?? .empty
+            var snap = store.snapshot(stationId) ?? .empty
             snap.error = error.localizedDescription
-            store.snapshot = snap
+            store.setSnapshot(snap, for: stationId)
             return (snap, [])
         }
     }
 
-    private static func fetch(store: Store) async throws -> (Snapshot, [SunlineAPI.Device]) {
-        guard store.isConfigured else {
+    /// A logged-in API client for a station; logs in again if the token is gone.
+    static func session(_ stationId: String, store: Store = .shared) async throws -> (SunlineAPI, SunlineAPI.Login, Station) {
+        guard let s = store.station(stationId), s.id == stationId, s.isConfigured else {
             throw SunlineAPI.APIError(errno: -1, message: "Відкрийте застосунок і налаштуйте акаунт")
         }
-        let api = SunlineAPI(baseURL: store.server)
-
-        var login: SunlineAPI.Login
-        if !store.token.isEmpty && !store.nickName.isEmpty {
-            login = SunlineAPI.Login(token: store.token, nickName: store.nickName)
-        } else {
-            login = try await relogin(api, store)
+        let api = SunlineAPI(baseURL: s.server)
+        if !s.token.isEmpty && !s.nickName.isEmpty {
+            return (api, SunlineAPI.Login(token: s.token, nickName: s.nickName), s)
         }
+        return (api, try await relogin(api, s, store), s)
+    }
 
-        let devices: [SunlineAPI.Device]
+    /// Runs `call`, logging in once more if the server says the token expired.
+    static func withLogin<T>(_ stationId: String, store: Store = .shared,
+                             _ call: (SunlineAPI, SunlineAPI.Login, Station) async throws -> T) async throws -> T {
+        let (api, login, s) = try await session(stationId, store: store)
         do {
-            devices = try await api.devices(login)
+            return try await call(api, login, s)
         } catch let e as SunlineAPI.APIError where e.errno == SunlineAPI.errnoNotLoggedIn {
-            login = try await relogin(api, store)
-            devices = try await api.devices(login)
+            return try await call(api, try await relogin(api, s, store), s)
+        }
+    }
+
+    private static func fetch(_ stationId: String, store: Store) async throws -> (Snapshot, [SunlineAPI.Device]) {
+        let (devices, s) = try await withLogin(stationId, store: store) { api, login, s in
+            (try await api.devices(login), s)
         }
         guard let first = devices.first else {
             throw SunlineAPI.APIError(errno: -1, message: "Немає прив'язаних інверторів")
         }
-        let device = devices.first(where: { $0.id == store.deviceId }) ?? first
-        if store.deviceId != device.id { store.deviceId = device.id }
+        let device = devices.first(where: { $0.id == s.deviceId }) ?? first
+        if s.deviceId != device.id { store.update(stationId) { $0.deviceId = device.id } }
         return (try buildSnapshot(device), devices)
     }
 
-    /// History records of the selected inverter for one day.
-    static func history(day: Date, store: Store = .shared) async throws -> [SunlineAPI.HistoryPoint] {
-        guard store.isConfigured else {
-            throw SunlineAPI.APIError(errno: -1, message: "Налаштуйте акаунт")
+    /// History records of the station's inverter for one day.
+    static func history(_ stationId: String, day: Date, store: Store = .shared) async throws -> [SunlineAPI.HistoryPoint] {
+        var deviceId = store.station(stationId)?.deviceId ?? ""
+        if deviceId.isEmpty {
+            _ = try await fetch(stationId, store: store)
+            deviceId = store.station(stationId)?.deviceId ?? ""
         }
-        let api = SunlineAPI(baseURL: store.server)
-        var login: SunlineAPI.Login
-        if store.token.isEmpty || store.nickName.isEmpty {
-            login = try await relogin(api, store)
-        } else {
-            login = SunlineAPI.Login(token: store.token, nickName: store.nickName)
-        }
-        if store.deviceId.isEmpty { _ = try await fetch(store: store) }
-        do {
-            return try await api.history(login, deviceId: store.deviceId, day: day)
-        } catch let e as SunlineAPI.APIError where e.errno == SunlineAPI.errnoNotLoggedIn {
-            login = try await relogin(api, store)
-            return try await api.history(login, deviceId: store.deviceId, day: day)
+        return try await withLogin(stationId, store: store) { api, login, _ in
+            try await api.history(login, deviceId: deviceId, day: day)
         }
     }
 
@@ -112,14 +109,17 @@ enum Repository {
             dataTime: device.lastDataTime,
             fetchedAt: Date(),
             error: nil,
-            debug: debug
+            debug: debug,
+            raw: raw
         )
     }
 
-    private static func relogin(_ api: SunlineAPI, _ store: Store) async throws -> SunlineAPI.Login {
-        let login = try await api.login(account: store.account, passwordMd5: store.passwordMd5)
-        store.token = login.token
-        store.nickName = login.nickName
+    private static func relogin(_ api: SunlineAPI, _ s: Station, _ store: Store) async throws -> SunlineAPI.Login {
+        let login = try await api.login(account: s.account, passwordMd5: s.passwordMd5)
+        store.update(s.id) {
+            $0.token = login.token
+            $0.nickName = login.nickName
+        }
         return login
     }
 }

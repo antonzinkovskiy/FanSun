@@ -67,33 +67,74 @@ enum HistoryStats {
         }
         return (total, count)
     }
+
+    /// Energy in Wh from power samples, each standing for up to `maxStep`.
+    static func energyWh(_ values: [(Date, Double?)]) -> Double {
+        var wh = 0.0
+        for i in values.indices.dropLast() {
+            let (t, v) = values[i]
+            let dt = min(values[i + 1].0.timeIntervalSince(t), maxStep)
+            if let v, v > 0 { wh += v * dt / 3600 }
+        }
+        return wh
+    }
+
+    /// A change of the grid state during the day.
+    struct Event: Identifiable {
+        let time: Date
+        let gridOn: Bool
+        let batteryPercent: Int?
+        /// How long the previous state lasted, if it started within the data.
+        let previous: TimeInterval?
+        var id: Date { time }
+    }
+
+    /// Grid off/on changes, in order.
+    static func events(_ points: [(Date, Bool?, Int?)]) -> [Event] {
+        var result: [Event] = []
+        var state: Bool?
+        var since: Date?
+        for (t, on, soc) in points {
+            guard let on else { continue }
+            guard let current = state else { state = on; continue }
+            if on != current {
+                result.append(Event(time: t, gridOn: on, batteryPercent: soc, previous: since.map { t.timeIntervalSince($0) }))
+                state = on
+                since = t
+            }
+        }
+        return result
+    }
 }
 
 /// Local notifications when the grid goes off / comes back. On iOS they are
 /// only as quick as the widget/background refreshes the system allows.
 enum GridNotifier {
-    static func onReading(_ snap: Snapshot, store: Store = .shared) {
-        let old = store.gridState
+    static func onReading(_ snap: Snapshot, stationId: String, store: Store = .shared) {
+        let old = store.gridState(stationId)
         let now = Date()
         let (state, changed) = GridState.step(old, reading: snap.gridOn, now: now, required: 1)
-        if state != old { store.gridState = state }
+        if state != old { store.setGridState(state, for: stationId) }
         guard changed, store.gridNotify, let on = state.confirmed else { return }
 
+        let station = store.station(stationId)
         let content = UNMutableNotificationContent()
-        content.title = on ? "💡 Світло з'явилося" : "🔌 Світло зникло"
+        var title = on ? "💡 Світло з'явилося" : "🔌 Світло зникло"
+        if store.stations.count > 1, let label = station?.label { title += " · \(label)" }
+        content.title = title
         var parts: [String] = []
         if let since = old.since, now.timeIntervalSince(since) > 60 {
             parts.append((on ? "Не було " : "Було ") + InverterData.formatHours(now.timeIntervalSince(since) / 3600))
         }
         if let bat = snap.batteryPercent {
             var t = "АКБ \(bat)%"
-            if !on, let h = store.runtimeHours(for: snap) { t += ", вистачить на \(InverterData.formatHours(h))" }
+            if !on, let h = station?.runtimeHours(for: snap) { t += ", вистачить на \(InverterData.formatHours(h))" }
             parts.append(t)
         }
         content.body = parts.joined(separator: " · ")
         content.sound = .default
         content.interruptionLevel = .timeSensitive
-        let req = UNNotificationRequest(identifier: "grid", content: content, trigger: nil)
+        let req = UNNotificationRequest(identifier: "grid_\(stationId)", content: content, trigger: nil)
         UNUserNotificationCenter.current().add(req)
     }
 

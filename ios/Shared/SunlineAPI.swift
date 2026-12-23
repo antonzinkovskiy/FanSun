@@ -44,6 +44,39 @@ struct SunlineAPI {
         return Login(token: token, nickName: Self.string(userInfo, "nickName") ?? account)
     }
 
+    /// Creates a Sunline account, like the original app's sign-up screen.
+    func register(username: String, passwordMd5: String, email: String) async throws {
+        _ = try await post("wx/auth/register",
+                           body: ["username": username, "password": passwordMd5, "email": email], token: nil)
+    }
+
+    /// Deletes the Sunline account, as "Delete account" in the original app does.
+    func unregister(_ login: Login) async throws {
+        _ = try await post("wx/auth/unregister", body: ["userId": login.nickName], token: login.token)
+    }
+
+    /// Binds an inverter (its Wi-Fi module's device id) to the account.
+    func bindDevice(_ login: Login, deviceId: String) async throws {
+        _ = try await post("wx/device/bindDevice", body: ["userId": login.nickName, "devId": deviceId], token: login.token)
+    }
+
+    /// Sends a raw Modbus command ("5-6-…", decimal bytes) to the inverter through the cloud.
+    func control(_ login: Login, deviceId: String, action: String) async throws {
+        _ = try await post("wx/device/control",
+                           body: ["userId": login.nickName, "devId": deviceId, "action": action], token: login.token)
+    }
+
+    /// An error text for the sign-up form, or nil if it is valid.
+    static func validateRegistration(username: String, email: String, password: String, repeat again: String) -> String? {
+        let emailLike = #"^.+@.+\..+$"#
+        if username.isEmpty { return "Введіть логін" }
+        if username.range(of: emailLike, options: .regularExpression) != nil { return "Логін не може бути email-адресою" }
+        if password.count < 6 { return "Пароль має бути не коротший за 6 символів" }
+        if password != again { return "Паролі не збігаються" }
+        if email.range(of: emailLike, options: .regularExpression) == nil { return "Введіть правильний email" }
+        return nil
+    }
+
     func devices(_ login: Login) async throws -> [Device] {
         let json = try await post("wx/device/findBindDeviceList", body: ["userId": login.nickName], token: login.token)
         let data = json["data"] as? [String: Any] ?? [:]

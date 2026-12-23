@@ -2,41 +2,79 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
+// MARK: - Station choice
+
+struct StationEntity: AppEntity {
+    let id: String
+    let label: String
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Станція"
+    static var defaultQuery = StationQuery()
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(label)") }
+}
+
+struct StationQuery: EntityQuery {
+    func entities(for identifiers: [String]) async throws -> [StationEntity] {
+        Store.shared.stations.filter { identifiers.contains($0.id) }.map { StationEntity(id: $0.id, label: $0.label) }
+    }
+
+    func suggestedEntities() async throws -> [StationEntity] {
+        Store.shared.stations.map { StationEntity(id: $0.id, label: $0.label) }
+    }
+
+    func defaultResult() async -> StationEntity? {
+        Store.shared.stations.first.map { StationEntity(id: $0.id, label: $0.label) }
+    }
+}
+
+struct SelectStationIntent: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Станція"
+    static var description = IntentDescription("Яку станцію показувати у віджеті")
+
+    @Parameter(title: "Станція")
+    var station: StationEntity?
+}
+
 // MARK: - Timeline
 
 struct SunlineEntry: TimelineEntry {
     let date: Date
+    let stationId: String?
+    let label: String?
     let snapshot: Snapshot?
     let runtimeHours: Double?
     let configured: Bool
+    /// Show the station's name (when there are several).
+    let showLabel: Bool
 
-    static func current(store: Store = .shared) -> SunlineEntry {
-        let s = store.snapshot
-        return SunlineEntry(date: Date(), snapshot: s, runtimeHours: store.runtimeHours(for: s),
-                            configured: store.isConfigured)
+    static func current(_ stationId: String?, store: Store = .shared) -> SunlineEntry {
+        let st = store.station(stationId)
+        let s = st.flatMap { store.snapshot($0.id) }
+        return SunlineEntry(date: Date(), stationId: st?.id, label: st?.label, snapshot: s,
+                            runtimeHours: st?.runtimeHours(for: s), configured: st?.isConfigured ?? false,
+                            showLabel: store.stations.count > 1)
     }
 
-    static let sample = SunlineEntry(date: Date(), snapshot: .sample, runtimeHours: 5.2, configured: true)
+    static let sample = SunlineEntry(date: Date(), stationId: nil, label: "Дім", snapshot: .sample, runtimeHours: 5.2,
+                                     configured: true, showLabel: false)
 }
 
-struct Provider: TimelineProvider {
+struct Provider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> SunlineEntry { .sample }
 
-    func getSnapshot(in context: Context, completion: @escaping (SunlineEntry) -> Void) {
-        completion(context.isPreview ? .sample : .current())
+    func snapshot(for configuration: SelectStationIntent, in context: Context) async -> SunlineEntry {
+        context.isPreview ? .sample : .current(configuration.station?.id)
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<SunlineEntry>) -> Void) {
-        Task {
-            let store = Store.shared
+    func timeline(for configuration: SelectStationIntent, in context: Context) async -> Timeline<SunlineEntry> {
+        let store = Store.shared
+        if let st = store.station(configuration.station?.id), st.isConfigured {
             // Skip the network if the refresh button fetched a moment ago.
-            let recent = store.snapshot?.fetchedAt.map { Date().timeIntervalSince($0) < 60 } ?? false
-            if store.isConfigured && !recent {
-                await Repository.refresh(store: store)
-            }
-            let next = Date().addingTimeInterval(15 * 60)
-            completion(Timeline(entries: [.current(store: store)], policy: .after(next)))
+            let recent = store.snapshot(st.id)?.fetchedAt.map { Date().timeIntervalSince($0) < 60 } ?? false
+            if !recent { await Repository.refresh(st.id, store: store) }
         }
+        let next = Date().addingTimeInterval(15 * 60)
+        return Timeline(entries: [.current(configuration.station?.id, store: store)], policy: .after(next))
     }
 }
 
@@ -44,8 +82,14 @@ struct Provider: TimelineProvider {
 struct RefreshIntent: AppIntent {
     static var title: LocalizedStringResource = "Оновити FanSun"
 
+    @Parameter(title: "Станція")
+    var stationId: String?
+
+    init() {}
+    init(stationId: String?) { self.stationId = stationId }
+
     func perform() async throws -> some IntentResult {
-        await Repository.refresh()
+        if let id = stationId { await Repository.refresh(id) } else { await Repository.refreshAll() }
         return .result()
     }
 }
@@ -56,7 +100,7 @@ struct SunlineWidget: Widget {
     let kind = "SunlineWidget"
 
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: Provider()) { entry in
+        AppIntentConfiguration(kind: kind, intent: SelectStationIntent.self, provider: Provider()) { entry in
             SunlineWidgetView(entry: entry)
                 .containerBackground(for: .widget) { Theme.background }
         }
@@ -286,7 +330,7 @@ struct Footer: View {
                 .minimumScaleFactor(0.7)
             Spacer(minLength: 0)
             if entry.configured {
-                Button(intent: RefreshIntent()) {
+                Button(intent: RefreshIntent(stationId: entry.stationId)) {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Color.white.opacity(0.7))
@@ -300,9 +344,10 @@ struct Footer: View {
     private var text: String {
         guard entry.configured else { return "відкрийте застосунок" }
         guard let s = entry.snapshot else { return "немає даних" }
-        if let e = s.error { return "⚠ \(e)" }
+        let prefix = entry.showLabel ? "\(entry.label ?? "") · " : ""
+        if let e = s.error { return prefix + "⚠ \(e)" }
         let time = s.fetchedAt.map { $0.formatted(date: .omitted, time: .shortened) } ?? "—"
-        return s.online ? "оновлено \(time)" : "інвертор офлайн · \(time)"
+        return prefix + (s.online ? "оновлено \(time)" : "інвертор офлайн · \(time)")
     }
 }
 
