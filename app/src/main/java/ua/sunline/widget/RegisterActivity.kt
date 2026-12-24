@@ -62,8 +62,8 @@ class RegisterActivity : Activity() {
 
         content.addView(Ui.text(c, "Сервер", 14, Ui.MUTED))
         val group = RadioGroup(c)
-        val s1 = RadioButton(c).apply { text = "Сервер 1"; id = 1; isChecked = true; minHeight = Ui.dp(c, 44) }
-        server2 = RadioButton(c).apply { text = "Сервер 2"; id = 2; minHeight = Ui.dp(c, 44) }
+        val s1 = RadioButton(c).apply { text = "Сервер 1"; id = android.view.View.generateViewId(); isChecked = true; minHeight = Ui.dp(c, 44) }
+        server2 = RadioButton(c).apply { text = "Сервер 2"; id = android.view.View.generateViewId(); minHeight = Ui.dp(c, 44) }
         group.addView(s1); group.addView(server2)
         content.addView(group)
 

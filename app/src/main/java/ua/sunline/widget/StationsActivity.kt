@@ -143,7 +143,7 @@ class StationsActivity : Activity() {
             })
 
             addView(Ui.hbox(c, 8).apply {
-                addView(mini("Навантаження", Ui.power(s?.loadW), Ui.LOAD_BG, Ui.LOAD_DARK), Ui.weight())
+                addView(mini("Будинок", Ui.power(s?.loadW), Ui.LOAD_BG, Ui.LOAD_DARK), Ui.weight())
                 addView(mini("Сонце", Ui.power(s?.pvW), Ui.PV_BG, Ui.AMBER_TEXT), Ui.weight())
                 addView(mini("Вистачить", InverterData.formatHours(s?.runtimeHours), Ui.BAT_BG, Ui.BAT_DARK), Ui.weight())
             })

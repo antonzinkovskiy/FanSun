@@ -1,22 +1,41 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 
+// Upload key for Google Play: kept outside the repository (it is public).
+// keystore.properties holds storeFile, storePassword, keyAlias, keyPassword.
+val keystore = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
 android {
     namespace = "ua.sunline.widget"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
-        applicationId = "ua.sunline.widget"
+        applicationId = "ua.fansun.app"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 10
-        versionName = "0.8.1"
+        targetSdk = 36
+        versionCode = 11
+        versionName = "0.9"
+    }
+
+    signingConfigs {
+        if (keystore.isNotEmpty()) create("upload") {
+            storeFile = file(keystore.getProperty("storeFile"))
+            storePassword = keystore.getProperty("storePassword")
+            keyAlias = keystore.getProperty("keyAlias")
+            keyPassword = keystore.getProperty("keyPassword")
+        }
     }
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("upload")
             isMinifyEnabled = false
         }
     }

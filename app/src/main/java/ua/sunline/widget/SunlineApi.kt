@@ -54,6 +54,11 @@ class SunlineApi(private val baseUrl: String) {
         post("wx/auth/register", body, token = null)
     }
 
+    /** Deletes the Sunline account, as "Delete account" in the original app does. */
+    fun unregister(login: Login) {
+        post("wx/auth/unregister", JSONObject().put("userId", login.nickName), login.token)
+    }
+
     /** Binds an inverter (its Wi-Fi module's device id) to the account. */
     fun bindDevice(login: Login, deviceId: String) {
         val body = JSONObject().put("userId", login.nickName).put("devId", deviceId)

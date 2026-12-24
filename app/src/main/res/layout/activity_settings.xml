@@ -145,7 +145,15 @@
             style="?android:attr/borderlessButtonStyle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Видалити цей акаунт"
+            android:text="Прибрати з FanSun"
+            android:textColor="#C62828" />
+
+        <Button
+            android:id="@+id/delete_cloud_account"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Видалити акаунт Sunline назавжди"
             android:textColor="#C62828" />
 
         <TextView
@@ -206,5 +214,13 @@
             android:fontFamily="monospace"
             android:textIsSelectable="true"
             android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/privacy"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Політика конфіденційності"
+            android:textColor="#1D4ED8" />
     </LinearLayout>
 </ScrollView>

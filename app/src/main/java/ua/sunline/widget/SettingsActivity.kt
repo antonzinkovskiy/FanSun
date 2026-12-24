@@ -18,6 +18,7 @@ import android.widget.EditText
 import android.widget.RadioButton
 import android.widget.Spinner
 import android.widget.TextView
+import android.widget.Toast
 
 /**
  * Accounts (each a Sunline login with its inverter and battery) plus the
@@ -43,6 +44,7 @@ class SettingsActivity : Activity() {
     private lateinit var deviceSpinner: Spinner
     private lateinit var status: TextView
     private lateinit var delete: Button
+    private lateinit var deleteCloud: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,6 +62,11 @@ class SettingsActivity : Activity() {
         deviceSpinner = findViewById(R.id.device_spinner)
         status = findViewById(R.id.status)
         delete = findViewById(R.id.delete_account)
+        deleteCloud = findViewById(R.id.delete_cloud_account)
+        deleteCloud.setOnClickListener { confirmDeleteCloudAccount() }
+        findViewById<Button>(R.id.privacy).setOnClickListener {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL))) }
+        }
         val save = findViewById<Button>(R.id.save)
         val gridNotify = findViewById<CheckBox>(R.id.grid_notify)
         val live = findViewById<CheckBox>(R.id.live)
@@ -94,15 +101,9 @@ class SettingsActivity : Activity() {
 
         delete.setOnClickListener {
             AlertDialog.Builder(this)
-                .setTitle("Видалити «${editing.label}»?")
+                .setTitle("Прибрати «${editing.label}»?")
                 .setMessage("Застосунок забуде цей акаунт і його дані. В оригінальному застосунку Sunline акаунт залишиться.")
-                .setPositiveButton("Видалити") { _, _ ->
-                    prefs.removeAccount(editing.id)
-                    HistoryStore.forget(this, editing.id)
-                    showAccount(prefs.accounts.firstOrNull())
-                    SunlineWidget.render(this)
-                    restartLive()
-                }
+                .setPositiveButton("Прибрати") { _, _ -> forget(editing.id) }
                 .setNegativeButton("Скасувати", null)
                 .show()
         }
@@ -123,13 +124,9 @@ class SettingsActivity : Activity() {
         live.setOnCheckedChangeListener(askNotifications)
         updateBatteryButton(batteryOpt)
         batteryOpt.setOnClickListener {
-            val pm = getSystemService(PowerManager::class.java)
-            val intent = if (!pm.isIgnoringBatteryOptimizations(packageName)) {
-                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
-            } else {
-                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-            }
-            runCatching { startActivity(intent) }
+            // The system list, not a direct request: Google Play restricts the latter.
+            Toast.makeText(this, "Знайдіть у списку FanSun і вимкніть економію заряду", Toast.LENGTH_LONG).show()
+            runCatching { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
         }
 
         save.setOnClickListener {
@@ -155,6 +152,8 @@ class SettingsActivity : Activity() {
             prefs.saveAccount(a)
             editing = a
             isNew = false
+            delete.visibility = View.VISIBLE
+            deleteCloud.visibility = View.VISIBLE
             prefs.selectedAccountId = a.id
             prefs.gridNotify = gridNotify.isChecked
             prefs.liveEnabled = live.isChecked
@@ -179,6 +178,46 @@ class SettingsActivity : Activity() {
                 }
             }.start()
         }
+    }
+
+    /** Removes the account from this phone only. */
+    private fun forget(id: String) {
+        prefs.removeAccount(id)
+        HistoryStore.forget(this, id)
+        showAccount(prefs.accounts.firstOrNull())
+        SunlineWidget.render(this)
+        restartLive()
+    }
+
+    /** Deletes the account in the Sunline cloud; the user has to type a word to confirm. */
+    private fun confirmDeleteCloudAccount() {
+        val id = editing.id
+        val login = editing.account
+        val input = EditText(this).apply { hint = DELETE_WORD; setSingleLine() }
+        AlertDialog.Builder(this)
+            .setTitle("Видалити акаунт Sunline?")
+            .setMessage("Акаунт «$login» буде видалено з хмари Sunline. Увійти в нього вже не вийде ні тут, ні в застосунку Sunline. Цю дію не можна скасувати.\n\nЩоб підтвердити, введіть слово $DELETE_WORD.")
+            .setView(input)
+            .setPositiveButton("Видалити назавжди") { _, _ ->
+                if (!input.text.toString().trim().equals(DELETE_WORD, ignoreCase = true)) {
+                    status.text = "Акаунт не видалено: слово підтвердження не збігається."
+                    return@setPositiveButton
+                }
+                status.text = "Видалення акаунта…"
+                deleteCloud.isEnabled = false
+                Thread {
+                    val r = runCatching { Repository.withLogin(prefs, id) { api, l -> api.unregister(l) } }
+                    runOnUiThread {
+                        deleteCloud.isEnabled = true
+                        r.onSuccess {
+                            forget(id)
+                            status.text = "✓ Акаунт «$login» видалено з хмари Sunline"
+                        }.onFailure { status.text = "Не вдалося видалити акаунт: ${it.message}" }
+                    }
+                }.start()
+            }
+            .setNegativeButton("Скасувати", null)
+            .show()
     }
 
     /** Asks for a device id and binds it to the account in the cloud. */
@@ -236,6 +275,7 @@ class SettingsActivity : Activity() {
         minSoc.setText(editing.minSocPercent.toString())
         if (editing.server == SunlineApi.SERVER_2) server2.isChecked = true else server1.isChecked = true
         delete.visibility = if (isNew) View.GONE else View.VISIBLE
+        deleteCloud.visibility = if (isNew || !editing.isConfigured) View.GONE else View.VISIBLE
         showDevices(emptyList(), null)
         status.text = if (isNew) "Новий акаунт: введіть логін і пароль Sunline та натисніть «Зберегти»."
         else prefs.snapshot(editing.id)?.let { it.debug.ifEmpty { it.error ?: "" } } ?: ""
@@ -278,6 +318,8 @@ class SettingsActivity : Activity() {
 
     companion object {
         val POLL_OPTIONS = listOf(1, 3, 5, 10)
+        private const val DELETE_WORD = "ВИДАЛИТИ"
+        const val PRIVACY_URL = "https://antonzinkovskiy.github.io/FanSun/privacy/"
         const val EXTRA_NEW = "new_account"
     }
 }
